@@ -3,17 +3,20 @@
 (() => {
   const BASE_WIDTH = 960;
   const BASE_HEIGHT = 600;
+  const PLAYABLE_BOUNDS = { left: 66, right: 894, top: 66, bottom: 534 };
+  const PLAYER_RADIUS = 12;
+  const PLAYER_SPEED = 205;
   const LEVELS = {
     1: {
       title: "The First Resonance",
       caption: "Level 1 · The First Resonance",
-      accent: "#c8d58a",
+      accent: "#d98a50",
       subtitle: "A quiet introduction to the four forces."
     },
     2: {
       title: "The Sunken Spire",
       caption: "Level 2 · The Sunken Spire",
-      accent: "#8fc6bd",
+      accent: "#6d9e91",
       subtitle: "A shifting chamber beneath the old city."
     }
   };
@@ -24,15 +27,151 @@
   const context = canvas.getContext("2d");
   const gameHeading = document.querySelector("#game-heading");
   const gameCaption = document.querySelector("#game-caption");
+  const gameStatus = document.querySelector("#game-status");
   const levelButtons = Array.from(document.querySelectorAll(".level-card"));
   const startButton = document.querySelector("#start-button");
   const menuButton = document.querySelector("#menu-button");
+
+  class MapObject {
+    constructor({
+      x,
+      y,
+      label,
+      color,
+      shape,
+      interactionRadius = 0,
+      collisionRadius = 0
+    }) {
+      this.x = x;
+      this.y = y;
+      this.label = label;
+      this.color = color;
+      this.shape = shape;
+      this.interactionRadius = interactionRadius;
+      this.collisionRadius = collisionRadius;
+    }
+
+    draw() {
+      if (this.interactionRadius) drawInteractionZone(this);
+
+      context.save();
+      context.translate(this.x, this.y);
+      if (this.shape === "obelisk") drawObelisk(this);
+      if (this.shape === "node-hex") drawHexNode(this);
+      if (this.shape === "node-ring") drawRingNode(this);
+      if (this.shape === "ion") drawIonStart(this);
+      if (this.shape === "target") drawTarget(this);
+      context.restore();
+
+      drawObjectLabel(this);
+    }
+  }
+
+  class WindingTube {
+    constructor(points, color) {
+      this.points = points;
+      this.color = color;
+      this.label = "WINDING TUBE";
+    }
+
+    draw() {
+      context.save();
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      tracePoints(this.points);
+      context.strokeStyle = "rgba(91, 54, 35, 0.62)";
+      context.lineWidth = 25;
+      context.stroke();
+      tracePoints(this.points);
+      context.strokeStyle = this.color;
+      context.lineWidth = 15;
+      context.stroke();
+      tracePoints(this.points);
+      context.setLineDash([3, 10]);
+      context.strokeStyle = "rgba(255, 231, 184, 0.68)";
+      context.lineWidth = 2;
+      context.stroke();
+      context.setLineDash([]);
+      context.restore();
+
+      context.save();
+      context.fillStyle = "#603d2c";
+      context.font = "700 10px sans-serif";
+      context.textAlign = "center";
+      context.fillText(this.label, 480, 226);
+      context.restore();
+    }
+  }
+
+  const obelisks = [
+    new MapObject({
+      x: 190, y: 166, label: "EMBER / WEST", color: "#d66f3f",
+      shape: "obelisk", interactionRadius: 59, collisionRadius: 22
+    }),
+    new MapObject({
+      x: 770, y: 166, label: "GOLD / EAST", color: "#d2a13e",
+      shape: "obelisk", interactionRadius: 59, collisionRadius: 22
+    }),
+    new MapObject({
+      x: 190, y: 434, label: "JADE / WEST", color: "#398b78",
+      shape: "obelisk", interactionRadius: 59, collisionRadius: 22
+    }),
+    new MapObject({
+      x: 770, y: 434, label: "VIOLET / EAST", color: "#8965a8",
+      shape: "obelisk", interactionRadius: 59, collisionRadius: 22
+    })
+  ];
+
+  const quadrupoleNodes = [
+    new MapObject({
+      x: 410, y: 350, label: "NODE A", color: "#4279b2", shape: "node-hex"
+    }),
+    new MapObject({
+      x: 550, y: 330, label: "NODE B", color: "#b35d8b", shape: "node-ring"
+    })
+  ];
+
+  const ionStart = new MapObject({
+    x: 126, y: 300, label: "ION START", color: "#347f9b", shape: "ion"
+  });
+
+  const windingTube = new WindingTube([
+    [142, 300], [245, 300], [245, 252], [325, 252],
+    [325, 350], [410, 350], [410, 268], [480, 268],
+    [480, 330], [550, 330], [550, 250], [635, 250],
+    [635, 300], [818, 300]
+  ], "#d18b53");
+
+  const targetZone = new MapObject({
+    x: 842, y: 300, label: "TARGET", color: "#538e62", shape: "target"
+  });
+
+  const obstacles = [
+    { x: 326, y: 112, width: 122, height: 48, label: "RUIN 01" },
+    { x: 512, y: 112, width: 122, height: 48, label: "RUIN 02" },
+    { x: 326, y: 440, width: 122, height: 48, label: "RUIN 03" },
+    { x: 512, y: 440, width: 122, height: 48, label: "RUIN 04" }
+  ];
 
   const game = {
     screen: "menu",
     selectedLevel: 1,
     elapsed: 0,
-    lastFrame: 0
+    lastFrame: 0,
+    player: { x: 94, y: 360, radius: PLAYER_RADIUS, directionX: 1, directionY: 0 },
+    blocked: false,
+    nearbyObelisk: null
+  };
+
+  const movementKeys = {
+    w: "up",
+    arrowup: "up",
+    s: "down",
+    arrowdown: "down",
+    a: "left",
+    arrowleft: "left",
+    d: "right",
+    arrowright: "right"
   };
 
   function chooseLevel(level) {
@@ -50,8 +189,13 @@
     const level = LEVELS[game.selectedLevel];
     game.screen = "game";
     game.elapsed = 0;
+    game.player.x = 94;
+    game.player.y = 360;
+    game.blocked = false;
+    game.nearbyObelisk = null;
     gameHeading.textContent = level.title;
     gameCaption.textContent = level.caption;
+    gameStatus.textContent = "The court is quiet. Explore the sandstone paths.";
     menuScreen.hidden = true;
     gameScreen.hidden = false;
     resizeCanvas();
@@ -84,97 +228,390 @@
   }
 
   function update(deltaSeconds) {
-    if (game.screen === "game") {
-      game.elapsed += deltaSeconds;
+    if (game.screen !== "game") return;
+    game.elapsed += deltaSeconds;
+    updateNearbyObelisk();
+
+    let message = "Use WASD or the arrow keys to explore the court.";
+    if (game.blocked) {
+      message = "Stone walls and sandstone ruins block this path.";
+    } else if (game.nearbyObelisk) {
+      message = `Within reach of ${game.nearbyObelisk.label}. Controls are dormant for now.`;
+    }
+    if (gameStatus.textContent !== message) gameStatus.textContent = message;
+  }
+
+  function updateNearbyObelisk() {
+    game.nearbyObelisk = obelisks.find((obelisk) => {
+      return Math.hypot(game.player.x - obelisk.x, game.player.y - obelisk.y)
+        <= obelisk.interactionRadius;
+    }) || null;
+  }
+
+  function movePlayer(deltaX, deltaY) {
+    game.blocked = false;
+    const player = game.player;
+    const nextX = player.x + deltaX;
+    const nextY = player.y + deltaY;
+
+    if (collidesAt(nextX, player.y)) {
+      game.blocked = true;
+    } else {
+      player.x = nextX;
+    }
+    if (collidesAt(player.x, nextY)) {
+      game.blocked = true;
+    } else {
+      player.y = nextY;
     }
   }
 
-  function drawBackground() {
-    const gradient = context.createLinearGradient(0, 0, 0, BASE_HEIGHT);
-    gradient.addColorStop(0, "#253129");
-    gradient.addColorStop(1, "#101613");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
-
-    const glow = context.createRadialGradient(480, 250, 20, 480, 290, 420);
-    glow.addColorStop(0, "rgba(156, 176, 113, 0.16)");
-    glow.addColorStop(1, "rgba(156, 176, 113, 0)");
-    context.fillStyle = glow;
-    context.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
-
-    context.strokeStyle = "rgba(220, 229, 194, 0.045)";
-    context.lineWidth = 1;
-    for (let x = 0; x <= BASE_WIDTH; x += 48) {
-      context.beginPath();
-      context.moveTo(x, 0);
-      context.lineTo(x, BASE_HEIGHT);
-      context.stroke();
+  function collidesAt(x, y) {
+    const radius = game.player.radius;
+    if (
+      x - radius < PLAYABLE_BOUNDS.left ||
+      x + radius > PLAYABLE_BOUNDS.right ||
+      y - radius < PLAYABLE_BOUNDS.top ||
+      y + radius > PLAYABLE_BOUNDS.bottom
+    ) {
+      return true;
     }
-    for (let y = 0; y <= BASE_HEIGHT; y += 48) {
-      context.beginPath();
-      context.moveTo(0, y);
-      context.lineTo(BASE_WIDTH, y);
-      context.stroke();
+
+    if (obstacles.some((obstacle) => circleIntersectsRect(x, y, radius, obstacle))) {
+      return true;
     }
+
+    return obelisks.some((obelisk) => {
+      return Math.hypot(x - obelisk.x, y - obelisk.y)
+        < radius + obelisk.collisionRadius;
+    });
   }
 
-  function drawBoard(accent) {
-    const centerX = BASE_WIDTH / 2;
-    const centerY = 350;
-    const tileRadius = 100;
-    const positions = [
-      [centerX, centerY - tileRadius],
-      [centerX + tileRadius, centerY],
-      [centerX, centerY + tileRadius],
-      [centerX - tileRadius, centerY]
-    ];
-    const labels = ["NORTH", "EAST", "SOUTH", "WEST"];
+  function circleIntersectsRect(x, y, radius, rectangle) {
+    const closestX = Math.max(rectangle.x, Math.min(x, rectangle.x + rectangle.width));
+    const closestY = Math.max(rectangle.y, Math.min(y, rectangle.y + rectangle.height));
+    const deltaX = x - closestX;
+    const deltaY = y - closestY;
+    return deltaX * deltaX + deltaY * deltaY < radius * radius;
+  }
 
-    context.strokeStyle = "rgba(200, 213, 138, 0.2)";
-    context.lineWidth = 2;
+  function roundedRectPath(x, y, width, height, radius) {
+    const r = Math.min(radius, width / 2, height / 2);
     context.beginPath();
-    context.arc(centerX, centerY, 151, 0, Math.PI * 2);
+    context.moveTo(x + r, y);
+    context.lineTo(x + width - r, y);
+    context.quadraticCurveTo(x + width, y, x + width, y + r);
+    context.lineTo(x + width, y + height - r);
+    context.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    context.lineTo(x + r, y + height);
+    context.quadraticCurveTo(x, y + height, x, y + height - r);
+    context.lineTo(x, y + r);
+    context.quadraticCurveTo(x, y, x + r, y);
+    context.closePath();
+  }
+
+  function polygonPath(points) {
+    context.beginPath();
+    context.moveTo(points[0][0], points[0][1]);
+    points.slice(1).forEach(([x, y]) => context.lineTo(x, y));
+    context.closePath();
+  }
+
+  function tracePoints(points) {
+    context.beginPath();
+    context.moveTo(points[0][0], points[0][1]);
+    points.slice(1).forEach(([x, y]) => context.lineTo(x, y));
+  }
+
+  function drawCourt() {
+    const ground = context.createLinearGradient(0, 0, BASE_WIDTH, BASE_HEIGHT);
+    ground.addColorStop(0, "#98633f");
+    ground.addColorStop(0.5, "#bb8854");
+    ground.addColorStop(1, "#8a5738");
+    context.fillStyle = ground;
+    context.fillRect(0, 0, BASE_WIDTH, BASE_HEIGHT);
+
+    roundedRectPath(20, 20, 920, 560, 24);
+    context.fillStyle = "#70482f";
+    context.fill();
+    context.strokeStyle = "#d4a36a";
+    context.lineWidth = 3;
     context.stroke();
 
-    positions.forEach(([x, y], index) => {
-      context.beginPath();
-      context.rect(x - 49, y - 42, 98, 84);
-      context.fillStyle = "rgba(30, 39, 32, 0.94)";
-      context.fill();
-      context.strokeStyle = index === 0 ? accent : "rgba(200, 213, 138, 0.35)";
-      context.lineWidth = index === 0 ? 2 : 1;
-      context.stroke();
+    const floor = context.createLinearGradient(0, 44, 0, 556);
+    floor.addColorStop(0, "#dfbd83");
+    floor.addColorStop(0.55, "#d3ad73");
+    floor.addColorStop(1, "#c89962");
+    roundedRectPath(42, 42, 876, 516, 19);
+    context.fillStyle = floor;
+    context.fill();
+    context.strokeStyle = "rgba(255, 229, 178, 0.68)";
+    context.lineWidth = 2;
+    context.stroke();
 
-      context.fillStyle = "rgba(237, 238, 222, 0.72)";
-      context.font = "600 12px sans-serif";
-      context.textAlign = "center";
-      context.fillText(labels[index], x, y + 5);
-    });
-
-    const pulse = 0.72 + Math.sin(game.elapsed * 2.2) * 0.08;
     context.save();
-    context.translate(centerX, centerY - 5);
-    context.shadowColor = accent;
-    context.shadowBlur = 26 * pulse;
-    context.fillStyle = "#d9e7ad";
+    roundedRectPath(56, 56, 848, 488, 14);
+    context.clip();
+    context.strokeStyle = "rgba(111, 73, 47, 0.12)";
+    context.lineWidth = 1;
+    for (let x = 86; x < 900; x += 68) {
+      context.beginPath();
+      context.moveTo(x, 58);
+      context.lineTo(x, 542);
+      context.stroke();
+    }
+    for (let y = 90; y < 550; y += 62) {
+      context.beginPath();
+      context.moveTo(58, y);
+      context.lineTo(902, y);
+      context.stroke();
+    }
+
+    for (let index = 0; index < 68; index += 1) {
+      const x = 76 + ((index * 137) % 810);
+      const y = 72 + ((index * 83) % 450);
+      context.fillStyle = index % 2 ? "rgba(255, 236, 191, 0.16)" : "rgba(104, 68, 43, 0.09)";
+      context.beginPath();
+      context.arc(x, y, index % 3 === 0 ? 2 : 1, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
+
+    context.strokeStyle = "rgba(112, 74, 47, 0.32)";
+    context.lineWidth = 2;
     context.beginPath();
-    context.moveTo(0, -104);
-    context.lineTo(34, -42);
-    context.lineTo(27, 38);
-    context.lineTo(0, 49);
-    context.lineTo(-27, 38);
-    context.lineTo(-34, -42);
-    context.closePath();
+    context.ellipse(480, 300, 228, 146, 0, 0, Math.PI * 2);
+    context.stroke();
+    context.strokeStyle = "rgba(255, 232, 183, 0.42)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.ellipse(480, 300, 217, 137, 0, 0, Math.PI * 2);
+    context.stroke();
+
+    drawCornerInlays();
+  }
+
+  function drawCornerInlays() {
+    const corners = [[75, 75], [885, 75], [75, 525], [885, 525]];
+    corners.forEach(([x, y]) => {
+      context.save();
+      context.translate(x, y);
+      context.rotate(Math.PI / 4);
+      context.fillStyle = "rgba(119, 73, 43, 0.22)";
+      context.fillRect(-7, -7, 14, 14);
+      context.strokeStyle = "rgba(255, 232, 183, 0.55)";
+      context.lineWidth = 1;
+      context.strokeRect(-4, -4, 8, 8);
+      context.restore();
+    });
+  }
+
+  function drawObstacle(obstacle) {
+    const { x, y, width, height, label } = obstacle;
+    context.save();
+    context.fillStyle = "rgba(73, 48, 34, 0.27)";
+    roundedRectPath(x + 5, y + 8, width, height, 7);
+    context.fill();
+
+    const stone = context.createLinearGradient(x, y, x, y + height);
+    stone.addColorStop(0, "#a66f44");
+    stone.addColorStop(0.22, "#bf8853");
+    stone.addColorStop(1, "#93603e");
+    roundedRectPath(x, y, width, height, 6);
+    context.fillStyle = stone;
+    context.fill();
+    context.strokeStyle = "#744b33";
+    context.lineWidth = 2;
+    context.stroke();
+
+    context.strokeStyle = "rgba(255, 222, 164, 0.54)";
+    context.lineWidth = 1;
+    context.beginPath();
+    context.moveTo(x + 8, y + 7);
+    context.lineTo(x + width - 8, y + 7);
+    context.stroke();
+    context.strokeStyle = "rgba(88, 55, 37, 0.42)";
+    context.beginPath();
+    context.moveTo(x + width / 2, y + 13);
+    context.lineTo(x + width / 2, y + height - 8);
+    context.stroke();
+
+    context.fillStyle = "rgba(75, 49, 35, 0.64)";
+    context.font = "700 9px sans-serif";
+    context.textAlign = "center";
+    context.fillText(label, x + width / 2, y + height - 9);
+    context.restore();
+  }
+
+  function drawInteractionZone(obelisk) {
+    const nearby = game.nearbyObelisk === obelisk;
+    context.save();
+    context.beginPath();
+    context.arc(obelisk.x, obelisk.y, obelisk.interactionRadius, 0, Math.PI * 2);
+    context.fillStyle = nearby ? `${obelisk.color}25` : `${obelisk.color}13`;
+    context.fill();
+    context.setLineDash([5, 6]);
+    context.strokeStyle = nearby ? obelisk.color : `${obelisk.color}99`;
+    context.lineWidth = nearby ? 2 : 1;
+    context.stroke();
+    context.setLineDash([]);
+    context.restore();
+  }
+
+  function drawObelisk(obelisk) {
+    context.save();
+    context.shadowColor = "rgba(70, 42, 28, 0.3)";
+    context.shadowBlur = 10;
+    context.shadowOffsetY = 5;
+    polygonPath([[-24, 21], [-17, 12], [17, 12], [24, 21], [0, 29]]);
+    context.fillStyle = "#704831";
     context.fill();
     context.shadowBlur = 0;
-    context.fillStyle = "rgba(70, 88, 59, 0.82)";
-    context.beginPath();
-    context.moveTo(0, -104);
-    context.lineTo(0, 49);
-    context.lineTo(27, 38);
-    context.lineTo(34, -42);
-    context.closePath();
+    context.shadowOffsetY = 0;
+
+    polygonPath([[-17, 13], [-13, -17], [0, -34], [13, -17], [17, 13], [0, 20]]);
+    context.fillStyle = obelisk.color;
     context.fill();
+    context.strokeStyle = "rgba(255, 235, 190, 0.8)";
+    context.lineWidth = 1.5;
+    context.stroke();
+    polygonPath([[0, -34], [13, -17], [17, 13], [0, 20]]);
+    context.fillStyle = "rgba(85, 55, 39, 0.26)";
+    context.fill();
+    context.beginPath();
+    context.moveTo(0, -25);
+    context.lineTo(0, 12);
+    context.strokeStyle = "rgba(255, 240, 205, 0.72)";
+    context.lineWidth = 2;
+    context.stroke();
+    context.restore();
+  }
+
+  function drawHexNode(node) {
+    context.save();
+    context.shadowColor = node.color;
+    context.shadowBlur = 14;
+    polygonPath([[0, -20], [18, -10], [18, 10], [0, 20], [-18, 10], [-18, -10]]);
+    context.fillStyle = "#f4dba9";
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = node.color;
+    context.lineWidth = 5;
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, 5, 0, Math.PI * 2);
+    context.fillStyle = node.color;
+    context.fill();
+    context.restore();
+  }
+
+  function drawRingNode(node) {
+    context.save();
+    context.shadowColor = node.color;
+    context.shadowBlur = 13;
+    context.beginPath();
+    context.arc(0, 0, 19, 0, Math.PI * 2);
+    context.fillStyle = "#f1d8a4";
+    context.fill();
+    context.shadowBlur = 0;
+    context.beginPath();
+    context.arc(0, 0, 13, 0, Math.PI * 2);
+    context.strokeStyle = node.color;
+    context.lineWidth = 5;
+    context.stroke();
+    context.beginPath();
+    context.moveTo(-8, 0);
+    context.lineTo(8, 0);
+    context.moveTo(0, -8);
+    context.lineTo(0, 8);
+    context.strokeStyle = "#714b34";
+    context.lineWidth = 2;
+    context.stroke();
+    context.restore();
+  }
+
+  function drawIonStart(ion) {
+    context.save();
+    context.beginPath();
+    context.arc(0, 0, 17, 0, Math.PI * 2);
+    context.fillStyle = "rgba(235, 244, 224, 0.9)";
+    context.fill();
+    context.strokeStyle = ion.color;
+    context.lineWidth = 4;
+    context.stroke();
+    polygonPath([[0, -9], [8, 0], [0, 9], [-8, 0]]);
+    context.fillStyle = ion.color;
+    context.fill();
+    context.restore();
+  }
+
+  function drawTarget(target) {
+    context.save();
+    context.beginPath();
+    context.arc(0, 0, 25, 0, Math.PI * 2);
+    context.fillStyle = "rgba(83, 142, 98, 0.12)";
+    context.fill();
+    context.strokeStyle = target.color;
+    context.lineWidth = 3;
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, 15, 0, Math.PI * 2);
+    context.strokeStyle = "rgba(83, 142, 98, 0.72)";
+    context.lineWidth = 2;
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, 5, 0, Math.PI * 2);
+    context.fillStyle = target.color;
+    context.fill();
+    context.restore();
+  }
+
+  function drawObjectLabel(mapObject) {
+    context.save();
+    context.font = "700 9px sans-serif";
+    context.textAlign = "center";
+    const width = Math.max(54, context.measureText(mapObject.label).width + 14);
+    const y = mapObject.shape === "obelisk" ? mapObject.y + 35 : mapObject.y + 31;
+    roundedRectPath(mapObject.x - width / 2, y, width, 16, 5);
+    context.fillStyle = "rgba(77, 52, 37, 0.82)";
+    context.fill();
+    context.fillStyle = "#f6e5c4";
+    context.fillText(mapObject.label, mapObject.x, y + 11);
+    context.restore();
+  }
+
+  function drawPlayer() {
+    const player = game.player;
+    context.save();
+    context.translate(player.x, player.y);
+    context.shadowColor = "rgba(41, 103, 105, 0.7)";
+    context.shadowBlur = 13;
+    context.beginPath();
+    context.arc(0, 0, player.radius + 2, 0, Math.PI * 2);
+    context.fillStyle = "#315f5a";
+    context.fill();
+    context.shadowBlur = 0;
+    context.strokeStyle = "#d8f0d7";
+    context.lineWidth = 2;
+    context.stroke();
+    context.beginPath();
+    context.arc(0, 0, 4, 0, Math.PI * 2);
+    context.fillStyle = "#fff2c9";
+    context.fill();
+    context.beginPath();
+    context.moveTo(player.directionX * 5, player.directionY * 5);
+    context.lineTo(player.directionX * 11 - player.directionY * 4, player.directionY * 11 + player.directionX * 4);
+    context.lineTo(player.directionX * 11 + player.directionY * 4, player.directionY * 11 - player.directionX * 4);
+    context.closePath();
+    context.fillStyle = "#d8f0d7";
+    context.fill();
+    context.restore();
+
+    context.save();
+    context.font = "700 9px sans-serif";
+    context.textAlign = "center";
+    context.fillStyle = "#264b48";
+    context.fillText("YOU", player.x, player.y + 27);
     context.restore();
   }
 
@@ -182,19 +619,24 @@
     if (!context || !canvas.width || !canvas.height) return;
 
     const level = LEVELS[game.selectedLevel];
-    drawBackground();
-    drawBoard(level.accent);
+    drawCourt();
+    windingTube.draw();
+    obstacles.forEach(drawObstacle);
+    obelisks.forEach((obelisk) => obelisk.draw());
+    quadrupoleNodes.forEach((node) => node.draw());
+    ionStart.draw();
+    targetZone.draw();
+    drawPlayer();
 
-    context.textAlign = "center";
-    context.fillStyle = "#f0eee3";
-    context.font = "600 25px sans-serif";
-    context.fillText(level.title, BASE_WIDTH / 2, 88);
-    context.fillStyle = "rgba(228, 231, 211, 0.68)";
-    context.font = "16px sans-serif";
-    context.fillText(level.subtitle, BASE_WIDTH / 2, 119);
-    context.fillStyle = "rgba(228, 231, 211, 0.52)";
-    context.font = "13px sans-serif";
-    context.fillText("The four forces await your next move", BASE_WIDTH / 2, 545);
+    context.save();
+    context.textAlign = "left";
+    context.fillStyle = "#65432e";
+    context.font = "700 12px sans-serif";
+    context.fillText(level.title.toUpperCase(), 78, 91);
+    context.textAlign = "right";
+    context.fillStyle = level.accent;
+    context.fillText("SANDSTONE COURT", 882, 91);
+    context.restore();
   }
 
   function frame(timestamp) {
@@ -212,6 +654,26 @@
   });
   startButton.addEventListener("click", startGame);
   menuButton.addEventListener("click", showMenu);
+
+  document.addEventListener("keydown", (event) => {
+    const direction = movementKeys[event.key.toLowerCase()];
+    if (!direction || game.screen !== "game") return;
+    event.preventDefault();
+    const horizontal = direction === "left" ? -1 : direction === "right" ? 1 : 0;
+    const vertical = direction === "up" ? -1 : direction === "down" ? 1 : 0;
+    const magnitude = Math.hypot(horizontal, vertical);
+    game.player.directionX = horizontal / magnitude;
+    game.player.directionY = vertical / magnitude;
+    const step = PLAYER_SPEED / 30;
+    movePlayer(
+      game.player.directionX * step,
+      game.player.directionY * step
+    );
+    updateNearbyObelisk();
+    update(0);
+    render();
+  });
+
   window.addEventListener("resize", resizeCanvas);
 
   if ("ResizeObserver" in window) {
