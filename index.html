@@ -54,6 +54,46 @@
         <p id="level-objective">Complete the field sequence, then focus the ion into the target.</p>
         <p id="level-instructions">Use the pole switches or click an obelisk to change its state. Match the field patterns in order.</p>
       </section>
+      <section class="game-hud" id="game-hud" aria-label="Gameplay status">
+        <div class="hud-grid">
+          <div class="hud-stat">
+            <span>Current level</span>
+            <strong id="hud-current-level">Level 1</strong>
+          </div>
+          <div class="hud-stat">
+            <span>Ion status</span>
+            <strong id="hud-ion-status">Dormant</strong>
+            <small id="hud-ion-progress">Tube progress: 0%</small>
+          </div>
+          <div class="hud-stat">
+            <span>Puzzle progress</span>
+            <strong id="hud-puzzle-progress">0 / 4 patterns</strong>
+          </div>
+          <div class="hud-stat">
+            <span>Current field</span>
+            <strong id="hud-field-config">Unbalanced</strong>
+          </div>
+          <div class="hud-stat">
+            <span>Two-node network</span>
+            <strong id="hud-node-status">2 / 2 · Standby</strong>
+          </div>
+          <div class="hud-stat hud-score">
+            <span>Score</span>
+            <strong id="hud-score">0</strong>
+            <small>+100 per correct field · +500 on focus</small>
+          </div>
+        </div>
+        <p class="hud-feedback" id="hud-puzzle-feedback">Match the field sequence to awaken the ion.</p>
+        <div class="hud-pole-row" aria-label="Current pole states">
+          <span class="hud-pole-heading">Pole states</span>
+          <div class="hud-pole-states">
+            <span class="hud-pole-state" id="hud-pole-ember"><span>Ember / West</span><strong>OFF</strong></span>
+            <span class="hud-pole-state" id="hud-pole-gold"><span>Gold / East</span><strong>OFF</strong></span>
+            <span class="hud-pole-state" id="hud-pole-jade"><span>Jade / West</span><strong>OFF</strong></span>
+            <span class="hud-pole-state" id="hud-pole-violet"><span>Violet / East</span><strong>OFF</strong></span>
+          </div>
+        </div>
+      </section>
       <section class="wind-panel" id="wind-panel" aria-labelledby="wind-heading" hidden>
         <div>
           <p class="eyebrow">Level 2 weather</p>
@@ -61,6 +101,10 @@
           <p id="wind-direction">CALM</p>
         </div>
         <p id="wind-feedback" aria-live="polite">Wind influence is inactive.</p>
+        <div class="hud-floor-status">
+          <span>Unstable floor</span>
+          <strong id="hud-floor-status">4 tiles stable</strong>
+        </div>
       </section>
       <div class="canvas-frame">
         <canvas id="game-canvas" aria-label="Top-down sandstone court with four obelisk controls, two quadrupole nodes, a winding tube, a drifting ion, and a target">

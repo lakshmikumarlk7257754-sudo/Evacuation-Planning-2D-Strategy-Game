@@ -83,6 +83,21 @@
   const levelFailure = document.querySelector("#level-failure");
   const failureMessage = document.querySelector("#failure-message");
   const retryLevelButton = document.querySelector("#retry-level-button");
+  const hudCurrentLevel = document.querySelector("#hud-current-level");
+  const hudIonStatus = document.querySelector("#hud-ion-status");
+  const hudIonProgress = document.querySelector("#hud-ion-progress");
+  const hudPuzzleProgress = document.querySelector("#hud-puzzle-progress");
+  const hudFieldConfig = document.querySelector("#hud-field-config");
+  const hudNodeStatus = document.querySelector("#hud-node-status");
+  const hudScore = document.querySelector("#hud-score");
+  const hudPuzzleFeedback = document.querySelector("#hud-puzzle-feedback");
+  const hudFloorStatus = document.querySelector("#hud-floor-status");
+  const hudPoleStates = new Map([
+    ["ember-west", document.querySelector("#hud-pole-ember")],
+    ["gold-east", document.querySelector("#hud-pole-gold")],
+    ["jade-west", document.querySelector("#hud-pole-jade")],
+    ["violet-east", document.querySelector("#hud-pole-violet")]
+  ]);
   const levelButtons = Array.from(document.querySelectorAll(".level-card"));
   const poleButtons = Array.from(document.querySelectorAll(".pole-toggle"));
   const startButton = document.querySelector("#start-button");
@@ -690,6 +705,9 @@
     player: { x: 94, y: 360, radius: PLAYER_RADIUS, directionX: 1, directionY: 0 },
     failed: false,
     blocked: false,
+    blockedByCollapsedFloor: false,
+    score: 0,
+    completionAwarded: false,
     nearbyObelisk: null,
     selectedPoleIndex: 0,
     sequenceStep: 0,
@@ -730,6 +748,8 @@
     game.failed = false;
     game.blocked = false;
     game.blockedByCollapsedFloor = false;
+    game.score = 0;
+    game.completionAwarded = false;
     game.nearbyObelisk = null;
     game.selectedPoleIndex = 0;
     game.sequenceStep = 0;
@@ -756,6 +776,7 @@
     updatePoleControls();
     showExpectedConfiguration();
     updateWindPanel();
+    updateHud();
     menuScreen.hidden = true;
     gameScreen.hidden = false;
     resizeCanvas();
@@ -811,6 +832,10 @@
     const level = LEVELS[game.selectedLevel];
     wind.update(deltaSeconds, level.desertWind);
     ion.update(deltaSeconds, game.currentConfiguration, game.sequenceComplete, wind.getState());
+    if (ion.targetReached && !game.completionAwarded) {
+      game.score += 500;
+      game.completionAwarded = true;
+    }
     if (!ion.targetReached && updateUnstableFloor(deltaSeconds)) return;
     updateNearbyObelisk();
     updateWindPanel();
@@ -827,12 +852,87 @@
         levelFailure.hidden = false;
         gameStatus.textContent = `You fell through ${tile.label.toLowerCase()}. Restart Level 2 to continue.`;
         fieldProgress.textContent = `FAILED: ${tile.label} collapsed beneath you.`;
+        updateHud();
         retryLevelButton.focus();
         return true;
       }
     }
 
     return false;
+  }
+
+  function updateHud() {
+    const level = LEVELS[game.selectedLevel];
+    const routeProgress = Math.round(
+      Math.max(0, Math.min(1, ion.pathDistance / windingTube.totalLength)) * 100
+    );
+    hudCurrentLevel.textContent = level.caption;
+    hudIonProgress.textContent = `Tube route: ${routeProgress}%`;
+    hudScore.textContent = String(game.score);
+    hudPuzzleFeedback.textContent = fieldProgress.textContent;
+
+    if (game.failed) {
+      hudIonStatus.textContent = "Fallen";
+      hudPuzzleProgress.textContent = "Failed";
+    } else if (ion.targetReached) {
+      hudIonStatus.textContent = "Focused";
+      hudPuzzleProgress.textContent = "4 / 4 · Complete";
+    } else if (!game.sequenceComplete) {
+      hudIonStatus.textContent = "Dormant";
+      hudPuzzleProgress.textContent =
+        `${game.sequenceStep} / ${REQUIRED_FIELD_SEQUENCE.length} aligned · Next ${REQUIRED_FIELD_SEQUENCE[game.sequenceStep]}`;
+    } else if (ion.lastCollision) {
+      hudIonStatus.textContent = "Redirecting";
+      hudPuzzleProgress.textContent = "Sequence complete · Steering";
+    } else if (!game.currentConfiguration && Math.abs(ion.speed) > 4) {
+      hudIonStatus.textContent = "Wind-driven drift";
+      hudPuzzleProgress.textContent = "Sequence complete · Restore a field";
+    } else if (!game.currentConfiguration) {
+      hudIonStatus.textContent = "Awaiting field";
+      hudPuzzleProgress.textContent = "Sequence complete · Restore a field";
+    } else {
+      hudIonStatus.textContent = ion.speed < -4
+        ? "Moving toward start"
+        : ion.speed > 4
+          ? "Moving toward target"
+          : "Holding position";
+      hudPuzzleProgress.textContent = "4 / 4 · Sequence complete";
+    }
+
+    hudFieldConfig.textContent = game.currentConfiguration
+      ? game.currentConfiguration.id
+      : "Unbalanced";
+    hudNodeStatus.textContent = game.failed
+      ? `${quadrupoleNodes.length} / ${quadrupoleNodes.length} linked · Paused`
+      : ion.targetReached
+        ? `${quadrupoleNodes.length} / ${quadrupoleNodes.length} linked · Focused`
+        : game.currentConfiguration
+          ? `${quadrupoleNodes.length} / ${quadrupoleNodes.length} linked · ${game.currentConfiguration.id}`
+          : `${quadrupoleNodes.length} / ${quadrupoleNodes.length} · Standby`;
+
+    obelisks.forEach((pole) => {
+      const element = hudPoleStates.get(pole.id);
+      if (!element) return;
+      const state = pole.active ? "ON" : "OFF";
+      element.classList.toggle("is-on", pole.active);
+      element.querySelector("strong").textContent = state;
+      element.setAttribute("aria-label", `${pole.label}: ${state}`);
+    });
+
+    const floorTiles = activeFloorTiles();
+    const warningTiles = floorTiles.filter((tile) => tile.state === "warning");
+    const collapsedCount = floorTiles.filter((tile) => tile.state === "collapsed").length;
+    if (game.failed) {
+      hudFloorStatus.textContent = "Failure · floor collapsed";
+    } else if (warningTiles.length) {
+      const tile = warningTiles[0];
+      const remaining = FLOOR_TILE_COLLAPSE_SECONDS - tile.elapsed;
+      hudFloorStatus.textContent =
+        `${tile.label} · ${remaining.toFixed(1)}s · ${warningTiles.length} warning`;
+    } else {
+      const stableCount = floorTiles.length - collapsedCount;
+      hudFloorStatus.textContent = `${stableCount} stable · ${collapsedCount} collapsed`;
+    }
   }
 
   function updateWindPanel() {
@@ -908,6 +1008,7 @@
     }
 
     if (gameStatus.textContent !== message) gameStatus.textContent = message;
+    updateHud();
   }
 
   function updateNearbyObelisk() {
@@ -963,6 +1064,7 @@
     const expectedId = REQUIRED_FIELD_SEQUENCE[game.sequenceStep];
     const expected = FIELD_CONFIGURATIONS[expectedId];
     if (game.currentConfiguration && game.currentConfiguration.id === expectedId) {
+      game.score += 100;
       game.sequenceStep += 1;
       if (game.sequenceStep === REQUIRED_FIELD_SEQUENCE.length) {
         game.sequenceComplete = true;

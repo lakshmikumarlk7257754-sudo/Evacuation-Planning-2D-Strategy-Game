@@ -283,6 +283,130 @@ h1 span {
   margin-top: 4px;
 }
 
+.game-hud {
+  margin-bottom: 14px;
+  padding: 13px;
+  border: 1px solid #62503c;
+  border-radius: 9px;
+  background: linear-gradient(115deg, #302820, #24231d);
+}
+
+.hud-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.hud-stat {
+  min-width: 0;
+  padding: 9px 10px;
+  border-left: 2px solid #b98a59;
+  border-radius: 4px;
+  background: rgba(15, 20, 17, 0.42);
+}
+
+.hud-stat > span,
+.hud-pole-heading,
+.hud-floor-status > span {
+  display: block;
+  color: #bdb29c;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.hud-stat > strong {
+  display: block;
+  overflow: hidden;
+  margin-top: 4px;
+  color: #eee2c9;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-stat > small {
+  display: block;
+  margin-top: 3px;
+  color: #c8b99f;
+  font-size: 0.68rem;
+}
+
+.hud-score {
+  border-left-color: #d3ae61;
+}
+
+.hud-score > strong {
+  color: #f0cb78;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-feedback {
+  margin: 9px 0 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: rgba(15, 20, 17, 0.42);
+  color: #d7c6a9;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.hud-pole-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(198, 169, 126, 0.2);
+}
+
+.hud-pole-heading {
+  flex: 0 0 auto;
+}
+
+.hud-pole-states {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hud-pole-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid #4d473b;
+  border-radius: 5px;
+  background: #28251f;
+  color: #c7bca7;
+  font-size: 0.65rem;
+}
+
+.hud-pole-state > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-pole-state > strong {
+  color: #a69b87;
+  font-size: 0.62rem;
+}
+
+.hud-pole-state.is-on {
+  border-color: #a98749;
+  background: #3b3426;
+  color: #f0dfb8;
+}
+
+.hud-pole-state.is-on > strong {
+  color: #f2ca6e;
+}
+
 .wind-panel {
   display: flex;
   align-items: center;
@@ -319,6 +443,20 @@ h1 span {
   color: #c8b99f;
   font-size: 0.78rem;
   line-height: 1.45;
+}
+
+.hud-floor-status {
+  flex: 0 0 auto;
+  min-width: 135px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(230, 189, 119, 0.35);
+}
+
+.hud-floor-status > strong {
+  display: block;
+  margin-top: 4px;
+  color: #e6bd77;
+  font-size: 0.76rem;
 }
 
 .victory-panel {
@@ -528,6 +666,19 @@ button:focus-visible {
     display: block;
   }
 
+  .hud-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hud-pole-row {
+    display: block;
+  }
+
+  .hud-pole-states {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-top: 7px;
+  }
+
   .victory-panel {
     display: block;
   }
@@ -542,6 +693,13 @@ button:focus-visible {
 
   .wind-panel #wind-feedback {
     margin-top: 6px;
+  }
+
+  .hud-floor-status {
+    margin-top: 8px;
+    padding: 7px 0 0;
+    border-top: 1px solid rgba(230, 189, 119, 0.35);
+    border-left: 0;
   }
 
   .next-level-button {
