@@ -76,13 +76,22 @@
   const windFeedback = document.querySelector("#wind-feedback");
   const levelObjective = document.querySelector("#level-objective");
   const levelInstructions = document.querySelector("#level-instructions");
-  const levelVictory = document.querySelector("#level-victory");
+  const victoryScreen = document.querySelector("#victory-screen");
   const victoryTitle = document.querySelector("#victory-title");
   const victoryMessage = document.querySelector("#victory-message");
+  const victoryScore = document.querySelector("#victory-score");
+  const victoryPuzzleStatus = document.querySelector("#victory-puzzle-status");
+  const victoryRestartButton = document.querySelector("#victory-restart-button");
   const nextLevelButton = document.querySelector("#next-level-button");
-  const levelFailure = document.querySelector("#level-failure");
+  const victoryMenuButton = document.querySelector("#victory-menu-button");
+  const failureScreen = document.querySelector("#failure-screen");
+  const failureTitle = document.querySelector("#failure-title");
   const failureMessage = document.querySelector("#failure-message");
+  const failureScore = document.querySelector("#failure-score");
+  const failurePuzzleStatus = document.querySelector("#failure-puzzle-status");
   const retryLevelButton = document.querySelector("#retry-level-button");
+  const failureMenuButton = document.querySelector("#failure-menu-button");
+  const restartLevelButton = document.querySelector("#restart-level-button");
   const hudCurrentLevel = document.querySelector("#hud-current-level");
   const hudIonStatus = document.querySelector("#hud-ion-status");
   const hudIonProgress = document.querySelector("#hud-ion-progress");
@@ -768,8 +777,8 @@
     gameCaption.textContent = level.caption;
     levelObjective.textContent = level.objective;
     levelInstructions.textContent = level.instructions;
-    levelVictory.hidden = true;
-    levelFailure.hidden = true;
+    victoryScreen.hidden = true;
+    failureScreen.hidden = true;
     nextLevelButton.hidden = true;
     gameStatus.textContent = "Complete the field sequence to awaken the ion.";
     windPanel.hidden = !level.desertWind;
@@ -781,18 +790,25 @@
     gameScreen.hidden = false;
     resizeCanvas();
     startButton.blur();
+    gameHeading.focus();
   }
 
   function showLevelVictory() {
     const levelOneComplete = game.selectedLevel === 1;
-    if (levelVictory.hidden) {
-      victoryTitle.textContent = levelOneComplete ? "Level 1 complete!" : "Level 2 complete!";
-      victoryMessage.textContent = levelOneComplete
-        ? "You alternated the fields and focused the ion through the winding tube."
-        : "The ion has reached the target in the Sunken Spire.";
-    }
+    game.screen = "victory";
+    victoryTitle.textContent = levelOneComplete ? "Level 1 complete!" : "Level 2 complete!";
+    victoryMessage.textContent = levelOneComplete
+      ? "You alternated the fields and focused the ion through the winding tube."
+      : "The ion has reached the target in the Sunken Spire.";
+    victoryScore.textContent = String(game.score);
+    victoryPuzzleStatus.textContent =
+      `${REQUIRED_FIELD_SEQUENCE.length} / ${REQUIRED_FIELD_SEQUENCE.length} patterns · Ion focused`;
     nextLevelButton.hidden = !levelOneComplete;
-    levelVictory.hidden = false;
+    gameScreen.hidden = true;
+    failureScreen.hidden = true;
+    victoryScreen.hidden = false;
+    if (levelOneComplete) nextLevelButton.focus();
+    else victoryRestartButton.focus();
   }
 
   function proceedToLevelTwo() {
@@ -804,6 +820,8 @@
   function showMenu() {
     game.screen = "menu";
     gameScreen.hidden = true;
+    victoryScreen.hidden = true;
+    failureScreen.hidden = true;
     menuScreen.hidden = false;
     document.querySelector(".level-card.is-selected").focus();
   }
@@ -847,9 +865,16 @@
       const collapsed = tile.update(deltaSeconds, game.player);
       if (collapsed && tile.containsPlayer(game.player)) {
         game.failed = true;
+        game.screen = "failure";
         game.player.fallen = true;
+        failureTitle.textContent = "The floor gave way";
         failureMessage.textContent = `${tile.label} collapsed beneath you. Restart Level 2 to try again.`;
-        levelFailure.hidden = false;
+        failureScore.textContent = String(game.score);
+        failurePuzzleStatus.textContent =
+          `${game.sequenceStep} / ${REQUIRED_FIELD_SEQUENCE.length} patterns complete · ${tile.label} collapsed`;
+        gameScreen.hidden = true;
+        victoryScreen.hidden = true;
+        failureScreen.hidden = false;
         gameStatus.textContent = `You fell through ${tile.label.toLowerCase()}. Restart Level 2 to continue.`;
         fieldProgress.textContent = `FAILED: ${tile.label} collapsed beneath you.`;
         updateHud();
@@ -1662,7 +1687,11 @@
   });
   startButton.addEventListener("click", startGame);
   nextLevelButton.addEventListener("click", proceedToLevelTwo);
+  restartLevelButton.addEventListener("click", startGame);
+  victoryRestartButton.addEventListener("click", startGame);
   retryLevelButton.addEventListener("click", startGame);
+  victoryMenuButton.addEventListener("click", showMenu);
+  failureMenuButton.addEventListener("click", showMenu);
   menuButton.addEventListener("click", showMenu);
   canvas.addEventListener("click", handleCanvasClick);
 
