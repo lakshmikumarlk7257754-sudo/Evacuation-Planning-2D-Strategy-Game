@@ -237,7 +237,7 @@
       context.font = "700 9px sans-serif";
       context.textAlign = "center";
       const tileText = this.state === "warning"
-        ? `${this.label} · ${(FLOOR_TILE_COLLAPSE_SECONDS - this.elapsed).toFixed(1)}s`
+        ? `${this.label} · ${Math.max(0.1, FLOOR_TILE_COLLAPSE_SECONDS - this.elapsed).toFixed(1)}s`
         : `${this.label} · UNSTABLE`;
       context.fillText(tileText, this.x + this.width / 2, this.y + this.height / 2 + 3);
       context.restore();
@@ -951,7 +951,7 @@
       hudFloorStatus.textContent = "Failure · floor collapsed";
     } else if (warningTiles.length) {
       const tile = warningTiles[0];
-      const remaining = FLOOR_TILE_COLLAPSE_SECONDS - tile.elapsed;
+      const remaining = Math.max(0.1, FLOOR_TILE_COLLAPSE_SECONDS - tile.elapsed);
       hudFloorStatus.textContent =
         `${tile.label} · ${remaining.toFixed(1)}s · ${warningTiles.length} warning`;
     } else {
@@ -1726,6 +1726,7 @@
     }
 
     if (event.code === "Space" || key === "enter") {
+      if (event.target instanceof Element && event.target.closest("button")) return;
       event.preventDefault();
       togglePole(game.selectedPoleIndex);
       return;
