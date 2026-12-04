@@ -6,6 +6,7 @@
   const PLAYABLE_BOUNDS = { left: 66, right: 894, top: 66, bottom: 534 };
   const PLAYER_RADIUS = 12;
   const PLAYER_SPEED = 205;
+  const FLOOR_TILE_COLLAPSE_SECONDS = 2;
   // A configuration is exact: its listed poles are ON and every other pole is OFF.
   const FIELD_CONFIGURATIONS = {
     SOLAR: {
@@ -54,11 +55,11 @@
       caption: "Level 2 · The Sunken Spire",
       accent: "#6d9e91",
       subtitle: "A shifting chamber beneath the old city.",
-      objective: "Alternate SOLAR → LUNAR → SOLAR → LUNAR, then steer the ion through the advanced tube and into the target.",
-      instructions: "Watch the live wind direction. SOLAR moves toward the target and LUNAR reverses; crosswinds can slow or push the ion toward the tube walls.",
+      objective: "Alternate SOLAR → LUNAR → SOLAR → LUNAR, steer the ion through the advanced tube, and avoid the unstable floor.",
+      instructions: "Watch the live wind direction. Unstable tiles collapse two seconds after you enter them; move clear before they give way.",
       simplifiedCourt: false,
       desertWind: true,
-      unstableFloor: false
+      unstableFloor: true
     }
   };
 
@@ -79,6 +80,9 @@
   const victoryTitle = document.querySelector("#victory-title");
   const victoryMessage = document.querySelector("#victory-message");
   const nextLevelButton = document.querySelector("#next-level-button");
+  const levelFailure = document.querySelector("#level-failure");
+  const failureMessage = document.querySelector("#failure-message");
+  const retryLevelButton = document.querySelector("#retry-level-button");
   const levelButtons = Array.from(document.querySelectorAll(".level-card"));
   const poleButtons = Array.from(document.querySelectorAll(".pole-toggle"));
   const startButton = document.querySelector("#start-button");
@@ -119,6 +123,100 @@
       context.restore();
 
       drawObjectLabel(this);
+    }
+  }
+
+  class UnstableFloorTile {
+    constructor({ x, y, width, height, label }) {
+      this.x = x;
+      this.y = y;
+      this.width = width;
+      this.height = height;
+      this.label = label;
+      this.reset();
+    }
+
+    reset() {
+      this.state = "stable";
+      this.elapsed = 0;
+    }
+
+    containsPlayer(player) {
+      return circleIntersectsRect(player.x, player.y, player.radius, this);
+    }
+
+    update(deltaSeconds, player) {
+      if (this.state === "stable" && this.containsPlayer(player)) {
+        this.state = "warning";
+        this.elapsed = 0;
+        return false;
+      }
+
+      if (this.state !== "warning") return false;
+
+      this.elapsed = Math.min(
+        FLOOR_TILE_COLLAPSE_SECONDS,
+        this.elapsed + deltaSeconds
+      );
+      if (this.elapsed < FLOOR_TILE_COLLAPSE_SECONDS) return false;
+
+      this.state = "collapsed";
+      return true;
+    }
+
+    draw() {
+      context.save();
+      if (this.state === "collapsed") {
+        roundedRectPath(this.x, this.y, this.width, this.height, 5);
+        context.fillStyle = "#49372b";
+        context.fill();
+        roundedRectPath(this.x + 5, this.y + 5, this.width - 10, this.height - 10, 4);
+        context.fillStyle = "#211f1c";
+        context.fill();
+        context.strokeStyle = "#c17d50";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.moveTo(this.x + 10, this.y + 9);
+        context.lineTo(this.x + this.width - 13, this.y + this.height - 9);
+        context.moveTo(this.x + this.width - 9, this.y + 12);
+        context.lineTo(this.x + 13, this.y + this.height - 12);
+        context.stroke();
+        context.fillStyle = "#d9a57a";
+        context.font = "700 8px sans-serif";
+        context.textAlign = "center";
+        context.fillText("OPEN SHAFT", this.x + this.width / 2, this.y + this.height / 2 + 3);
+        context.restore();
+        return;
+      }
+
+      roundedRectPath(this.x, this.y, this.width, this.height, 5);
+      context.fillStyle = this.state === "warning"
+        ? "rgba(178, 91, 48, 0.72)"
+        : "rgba(132, 91, 54, 0.76)";
+      context.fill();
+      context.strokeStyle = this.state === "warning"
+        ? `rgba(255, 218, 125, ${0.62 + Math.sin(game.elapsed * 12) * 0.3})`
+        : "rgba(255, 226, 172, 0.72)";
+      context.lineWidth = this.state === "warning" ? 3 : 1.5;
+      context.stroke();
+
+      context.strokeStyle = "rgba(72, 49, 34, 0.55)";
+      context.lineWidth = 1;
+      context.beginPath();
+      context.moveTo(this.x + 9, this.y + 10);
+      context.lineTo(this.x + this.width - 10, this.y + this.height - 11);
+      context.moveTo(this.x + this.width - 13, this.y + 9);
+      context.lineTo(this.x + 11, this.y + this.height - 10);
+      context.stroke();
+
+      context.fillStyle = "#fff0d4";
+      context.font = "700 9px sans-serif";
+      context.textAlign = "center";
+      const tileText = this.state === "warning"
+        ? `${this.label} · ${(FLOOR_TILE_COLLAPSE_SECONDS - this.elapsed).toFixed(1)}s`
+        : `${this.label} · UNSTABLE`;
+      context.fillText(tileText, this.x + this.width / 2, this.y + this.height / 2 + 3);
+      context.restore();
     }
   }
 
@@ -569,8 +667,19 @@
     { x: 512, y: 440, width: 122, height: 48, label: "RUIN 04" }
   ];
 
+  const unstableFloorTiles = [
+    new UnstableFloorTile({ x: 448, y: 164, width: 78, height: 56, label: "TILE 1" }),
+    new UnstableFloorTile({ x: 655, y: 168, width: 78, height: 60, label: "TILE 2" }),
+    new UnstableFloorTile({ x: 238, y: 354, width: 78, height: 64, label: "TILE 3" }),
+    new UnstableFloorTile({ x: 650, y: 386, width: 78, height: 64, label: "TILE 4" })
+  ];
+
   function activeObstacles() {
     return LEVELS[game.selectedLevel].simplifiedCourt ? [] : obstacles;
+  }
+
+  function activeFloorTiles() {
+    return LEVELS[game.selectedLevel].unstableFloor ? unstableFloorTiles : [];
   }
 
   const game = {
@@ -579,6 +688,7 @@
     elapsed: 0,
     lastFrame: 0,
     player: { x: 94, y: 360, radius: PLAYER_RADIUS, directionX: 1, directionY: 0 },
+    failed: false,
     blocked: false,
     nearbyObelisk: null,
     selectedPoleIndex: 0,
@@ -616,7 +726,10 @@
     game.elapsed = 0;
     game.player.x = 94;
     game.player.y = 360;
+    game.player.fallen = false;
+    game.failed = false;
     game.blocked = false;
+    game.blockedByCollapsedFloor = false;
     game.nearbyObelisk = null;
     game.selectedPoleIndex = 0;
     game.sequenceStep = 0;
@@ -626,6 +739,7 @@
     obelisks.forEach((obelisk) => {
       obelisk.active = false;
     });
+    unstableFloorTiles.forEach((tile) => tile.reset());
     windingTube.setPoints(level.simplifiedCourt ? LEVEL_ONE_TUBE_POINTS : LEVEL_TWO_TUBE_POINTS);
     ion.reset();
     wind.reset();
@@ -635,6 +749,7 @@
     levelObjective.textContent = level.objective;
     levelInstructions.textContent = level.instructions;
     levelVictory.hidden = true;
+    levelFailure.hidden = true;
     nextLevelButton.hidden = true;
     gameStatus.textContent = "Complete the field sequence to awaken the ion.";
     windPanel.hidden = !level.desertWind;
@@ -691,14 +806,33 @@
   }
 
   function update(deltaSeconds) {
-    if (game.screen !== "game") return;
+    if (game.screen !== "game" || game.failed) return;
     game.elapsed += deltaSeconds;
     const level = LEVELS[game.selectedLevel];
     wind.update(deltaSeconds, level.desertWind);
     ion.update(deltaSeconds, game.currentConfiguration, game.sequenceComplete, wind.getState());
+    if (!ion.targetReached && updateUnstableFloor(deltaSeconds)) return;
     updateNearbyObelisk();
     updateWindPanel();
     refreshGameStatus();
+  }
+
+  function updateUnstableFloor(deltaSeconds) {
+    for (const tile of activeFloorTiles()) {
+      const collapsed = tile.update(deltaSeconds, game.player);
+      if (collapsed && tile.containsPlayer(game.player)) {
+        game.failed = true;
+        game.player.fallen = true;
+        failureMessage.textContent = `${tile.label} collapsed beneath you. Restart Level 2 to try again.`;
+        levelFailure.hidden = false;
+        gameStatus.textContent = `You fell through ${tile.label.toLowerCase()}. Restart Level 2 to continue.`;
+        fieldProgress.textContent = `FAILED: ${tile.label} collapsed beneath you.`;
+        retryLevelButton.focus();
+        return true;
+      }
+    }
+
+    return false;
   }
 
   function updateWindPanel() {
@@ -737,6 +871,7 @@
 
   function refreshGameStatus() {
     let message = "Use WASD or the arrow keys to explore the court.";
+    const warningTile = activeFloorTiles().find((tile) => tile.state === "warning");
     if (ion.targetReached) {
       const levelOneComplete = game.selectedLevel === 1;
       message = levelOneComplete
@@ -748,8 +883,12 @@
       showLevelVictory();
     } else if (ion.lastCollision) {
       message = `The ion struck ${ion.lastCollision}; the tube field is redirecting it.`;
+    } else if (warningTile) {
+      message = `${warningTile.label} is unstable. Move clear before it collapses.`;
     } else if (game.statusOverride) {
       message = game.statusOverride;
+    } else if (game.blockedByCollapsedFloor) {
+      message = "A collapsed floor tile blocks this path. Find another route.";
     } else if (game.blocked) {
       message = "Stone walls and sandstone ruins block this path.";
     } else if (game.nearbyObelisk) {
@@ -857,6 +996,7 @@
   }
 
   function togglePole(index) {
+    if (game.failed) return;
     const pole = obelisks[index];
     if (!pole) return;
 
@@ -888,7 +1028,9 @@
   }
 
   function movePlayer(deltaX, deltaY) {
+    if (game.failed) return;
     game.blocked = false;
+    game.blockedByCollapsedFloor = false;
     const player = game.player;
     const nextX = player.x + deltaX;
     const nextY = player.y + deltaY;
@@ -916,6 +1058,14 @@
     }
 
     if (activeObstacles().some((obstacle) => circleIntersectsRect(x, y, radius, obstacle))) {
+      return true;
+    }
+
+    const collapsedTile = activeFloorTiles().find((tile) => {
+      return tile.state === "collapsed" && circleIntersectsRect(x, y, radius, tile);
+    });
+    if (collapsedTile) {
+      game.blockedByCollapsedFloor = true;
       return true;
     }
 
@@ -1324,6 +1474,7 @@
 
   function drawPlayer() {
     const player = game.player;
+    if (player.fallen) return;
     context.save();
     context.translate(player.x, player.y);
     context.shadowColor = "rgba(41, 103, 105, 0.7)";
@@ -1362,6 +1513,7 @@
 
     const level = LEVELS[game.selectedLevel];
     drawCourt(level);
+    activeFloorTiles().forEach((tile) => tile.draw());
     wind.draw();
     windingTube.draw();
     drawQuadrupoleField();
@@ -1408,11 +1560,12 @@
   });
   startButton.addEventListener("click", startGame);
   nextLevelButton.addEventListener("click", proceedToLevelTwo);
+  retryLevelButton.addEventListener("click", startGame);
   menuButton.addEventListener("click", showMenu);
   canvas.addEventListener("click", handleCanvasClick);
 
   document.addEventListener("keydown", (event) => {
-    if (game.screen !== "game") return;
+    if (game.screen !== "game" || game.failed) return;
 
     const key = event.key.toLowerCase();
     const direction = movementKeys[key];

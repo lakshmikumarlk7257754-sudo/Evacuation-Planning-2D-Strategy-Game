@@ -352,6 +352,42 @@ h1 span {
   gap: 18px;
 }
 
+.failure-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #a9503d;
+  border-radius: 10px;
+  background: linear-gradient(120deg, #442720, #2b211e);
+}
+
+.failure-panel h3 {
+  margin: 5px 0;
+  color: #f4d2c4;
+  font-size: 1.05rem;
+}
+
+.failure-panel p:not(.eyebrow) {
+  margin: 0;
+  color: #d3b7aa;
+  font-size: 0.82rem;
+}
+
+.retry-level-button {
+  width: auto;
+  min-width: 190px;
+  margin: 0;
+  gap: 18px;
+  background: #d89572;
+}
+
+.retry-level-button:hover {
+  background: #ebb094;
+}
+
 .field-panel {
   margin-top: 16px;
   padding: 15px;
@@ -496,6 +532,10 @@ button:focus-visible {
     display: block;
   }
 
+  .failure-panel {
+    display: block;
+  }
+
   .wind-panel {
     display: block;
   }
@@ -505,6 +545,11 @@ button:focus-visible {
   }
 
   .next-level-button {
+    width: 100%;
+    margin-top: 14px;
+  }
+
+  .retry-level-button {
     width: 100%;
     margin-top: 14px;
   }
