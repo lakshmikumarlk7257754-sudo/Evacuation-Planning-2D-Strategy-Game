@@ -49,12 +49,27 @@
         </div>
         <button class="secondary-button" id="menu-button" type="button">&larr; <span>Back to levels</span></button>
       </header>
+      <section class="objective-panel" aria-labelledby="objective-title">
+        <h3 id="objective-title">Level objective</h3>
+        <p id="level-objective">Complete the field sequence, then focus the ion into the target.</p>
+        <p id="level-instructions">Use the pole switches or click an obelisk to change its state. Match the field patterns in order.</p>
+      </section>
       <div class="canvas-frame">
         <canvas id="game-canvas" aria-label="Top-down sandstone court with four obelisk controls, two quadrupole nodes, a winding tube, a drifting ion, and a target">
           Your browser does not support HTML canvas.
         </canvas>
       </div>
       <p class="game-caption" id="game-caption">Level 1 &middot; The First Resonance</p>
+      <section class="victory-panel" id="level-victory" aria-live="polite" hidden>
+        <div>
+          <p class="eyebrow">Puzzle complete</p>
+          <h3 id="victory-title">Level 1 complete!</h3>
+          <p id="victory-message">The ion has reached the target.</p>
+        </div>
+        <button class="primary-button next-level-button" id="next-level-button" type="button" hidden>
+          <span>Proceed to Level 2</span><span class="button-arrow" aria-hidden="true">&rarr;</span>
+        </button>
+      </section>
       <section class="field-panel" aria-labelledby="field-controls-title">
         <div class="field-panel-heading">
           <h3 id="field-controls-title">Four-pole controls</h3>

@@ -28,13 +28,23 @@
       title: "The First Resonance",
       caption: "Level 1 · The First Resonance",
       accent: "#d98a50",
-      subtitle: "A quiet introduction to the four forces."
+      subtitle: "A quiet introduction to the four forces.",
+      objective: "Alternate SOLAR → LUNAR → SOLAR → LUNAR, then keep SOLAR active to focus the ion into the target.",
+      instructions: "Click a pole or switch below, or press 1–4 then Space. Exact patterns matter: SOLAR uses Ember and Violet; LUNAR uses Gold and Jade. No wind or unstable-floor hazards are active.",
+      simplifiedCourt: true,
+      desertWind: false,
+      unstableFloor: false
     },
     2: {
       title: "The Sunken Spire",
       caption: "Level 2 · The Sunken Spire",
       accent: "#6d9e91",
-      subtitle: "A shifting chamber beneath the old city."
+      subtitle: "A shifting chamber beneath the old city.",
+      objective: "Explore the sunken spire and complete its quadrupole field sequence.",
+      instructions: "Use the pole controls to alternate exact SOLAR and LUNAR patterns, then steer the ion with the active field.",
+      simplifiedCourt: false,
+      desertWind: false,
+      unstableFloor: false
     }
   };
 
@@ -46,6 +56,12 @@
   const gameCaption = document.querySelector("#game-caption");
   const gameStatus = document.querySelector("#game-status");
   const fieldProgress = document.querySelector("#field-progress");
+  const levelObjective = document.querySelector("#level-objective");
+  const levelInstructions = document.querySelector("#level-instructions");
+  const levelVictory = document.querySelector("#level-victory");
+  const victoryTitle = document.querySelector("#victory-title");
+  const victoryMessage = document.querySelector("#victory-message");
+  const nextLevelButton = document.querySelector("#next-level-button");
   const levelButtons = Array.from(document.querySelectorAll(".level-card"));
   const poleButtons = Array.from(document.querySelectorAll(".pole-toggle"));
   const startButton = document.querySelector("#start-button");
@@ -398,6 +414,10 @@
     { x: 512, y: 440, width: 122, height: 48, label: "RUIN 04" }
   ];
 
+  function activeObstacles() {
+    return LEVELS[game.selectedLevel].simplifiedCourt ? [] : obstacles;
+  }
+
   const game = {
     screen: "menu",
     selectedLevel: 1,
@@ -454,6 +474,10 @@
     ion.reset();
     gameHeading.textContent = level.title;
     gameCaption.textContent = level.caption;
+    levelObjective.textContent = level.objective;
+    levelInstructions.textContent = level.instructions;
+    levelVictory.hidden = true;
+    nextLevelButton.hidden = true;
     gameStatus.textContent = "Complete the field sequence to awaken the ion.";
     updatePoleControls();
     showExpectedConfiguration();
@@ -461,6 +485,24 @@
     gameScreen.hidden = false;
     resizeCanvas();
     startButton.blur();
+  }
+
+  function showLevelVictory() {
+    const levelOneComplete = game.selectedLevel === 1;
+    if (levelVictory.hidden) {
+      victoryTitle.textContent = levelOneComplete ? "Level 1 complete!" : "Level 2 complete!";
+      victoryMessage.textContent = levelOneComplete
+        ? "You alternated the fields and focused the ion through the winding tube."
+        : "The ion has reached the target in the Sunken Spire.";
+    }
+    nextLevelButton.hidden = !levelOneComplete;
+    levelVictory.hidden = false;
+  }
+
+  function proceedToLevelTwo() {
+    chooseLevel(2);
+    startGame();
+    nextLevelButton.blur();
   }
 
   function showMenu() {
@@ -500,8 +542,14 @@
   function refreshGameStatus() {
     let message = "Use WASD or the arrow keys to explore the court.";
     if (ion.targetReached) {
-      message = "Success! The ion has been focused into the target zone.";
-      fieldProgress.textContent = "SUCCESS: ION FOCUSED IN THE TARGET ZONE.";
+      const levelOneComplete = game.selectedLevel === 1;
+      message = levelOneComplete
+        ? "Level 1 complete! The ion has been focused into the target zone."
+        : "Level 2 complete! The ion has been focused into the target zone.";
+      fieldProgress.textContent = levelOneComplete
+        ? "SUCCESS: LEVEL 1 ION FOCUSED IN THE TARGET ZONE."
+        : "SUCCESS: LEVEL 2 ION FOCUSED IN THE TARGET ZONE.";
+      showLevelVictory();
     } else if (ion.lastCollision) {
       message = `The ion struck ${ion.lastCollision}; the tube field is redirecting it.`;
     } else if (game.statusOverride) {
@@ -667,7 +715,7 @@
       return true;
     }
 
-    if (obstacles.some((obstacle) => circleIntersectsRect(x, y, radius, obstacle))) {
+    if (activeObstacles().some((obstacle) => circleIntersectsRect(x, y, radius, obstacle))) {
       return true;
     }
 
@@ -687,7 +735,7 @@
       return "the outer court wall";
     }
 
-    const obstacle = obstacles.find((item) => circleIntersectsRect(x, y, radius, item));
+    const obstacle = activeObstacles().find((item) => circleIntersectsRect(x, y, radius, item));
     if (obstacle) return obstacle.label;
 
     const obelisk = obelisks.find((item) => {
@@ -739,7 +787,7 @@
     points.slice(1).forEach(([x, y]) => context.lineTo(x, y));
   }
 
-  function drawCourt() {
+  function drawCourt(level) {
     const ground = context.createLinearGradient(0, 0, BASE_WIDTH, BASE_HEIGHT);
     ground.addColorStop(0, "#98633f");
     ground.addColorStop(0.5, "#bb8854");
@@ -768,28 +816,36 @@
     context.save();
     roundedRectPath(56, 56, 848, 488, 14);
     context.clip();
-    context.strokeStyle = "rgba(111, 73, 47, 0.12)";
-    context.lineWidth = 1;
-    for (let x = 86; x < 900; x += 68) {
-      context.beginPath();
-      context.moveTo(x, 58);
-      context.lineTo(x, 542);
-      context.stroke();
-    }
-    for (let y = 90; y < 550; y += 62) {
-      context.beginPath();
-      context.moveTo(58, y);
-      context.lineTo(902, y);
-      context.stroke();
-    }
+    if (!level.simplifiedCourt) {
+      context.strokeStyle = "rgba(111, 73, 47, 0.12)";
+      context.lineWidth = 1;
+      for (let x = 86; x < 900; x += 68) {
+        context.beginPath();
+        context.moveTo(x, 58);
+        context.lineTo(x, 542);
+        context.stroke();
+      }
+      for (let y = 90; y < 550; y += 62) {
+        context.beginPath();
+        context.moveTo(58, y);
+        context.lineTo(902, y);
+        context.stroke();
+      }
 
-    for (let index = 0; index < 68; index += 1) {
-      const x = 76 + ((index * 137) % 810);
-      const y = 72 + ((index * 83) % 450);
-      context.fillStyle = index % 2 ? "rgba(255, 236, 191, 0.16)" : "rgba(104, 68, 43, 0.09)";
+      for (let index = 0; index < 68; index += 1) {
+        const x = 76 + ((index * 137) % 810);
+        const y = 72 + ((index * 83) % 450);
+        context.fillStyle = index % 2 ? "rgba(255, 236, 191, 0.16)" : "rgba(104, 68, 43, 0.09)";
+        context.beginPath();
+        context.arc(x, y, index % 3 === 0 ? 2 : 1, 0, Math.PI * 2);
+        context.fill();
+      }
+    } else {
+      context.strokeStyle = "rgba(255, 232, 183, 0.12)";
+      context.lineWidth = 1;
       context.beginPath();
-      context.arc(x, y, index % 3 === 0 ? 2 : 1, 0, Math.PI * 2);
-      context.fill();
+      context.ellipse(480, 300, 204, 124, 0, 0, Math.PI * 2);
+      context.stroke();
     }
     context.restore();
 
@@ -1105,10 +1161,10 @@
     if (!context || !canvas.width || !canvas.height) return;
 
     const level = LEVELS[game.selectedLevel];
-    drawCourt();
+    drawCourt(level);
     windingTube.draw();
     drawQuadrupoleField();
-    obstacles.forEach(drawObstacle);
+    activeObstacles().forEach(drawObstacle);
     obelisks.forEach((obelisk) => obelisk.draw());
     quadrupoleNodes.forEach((node) => node.draw());
     ionStart.draw();
@@ -1150,6 +1206,7 @@
     });
   });
   startButton.addEventListener("click", startGame);
+  nextLevelButton.addEventListener("click", proceedToLevelTwo);
   menuButton.addEventListener("click", showMenu);
   canvas.addEventListener("click", handleCanvasClick);
 
