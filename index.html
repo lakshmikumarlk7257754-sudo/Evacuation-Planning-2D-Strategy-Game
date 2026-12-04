@@ -55,8 +55,21 @@
         </canvas>
       </div>
       <p class="game-caption" id="game-caption">Level 1 &middot; The First Resonance</p>
+      <section class="field-panel" aria-labelledby="field-controls-title">
+        <div class="field-panel-heading">
+          <h3 id="field-controls-title">Four-pole controls</h3>
+          <p>Match the exact pattern sequence: SOLAR &rarr; LUNAR &rarr; SOLAR &rarr; LUNAR.</p>
+        </div>
+        <div class="pole-controls" role="group" aria-label="Obelisk pole switches">
+          <button class="pole-toggle is-selected" type="button" data-pole-id="ember-west" aria-pressed="false"></button>
+          <button class="pole-toggle" type="button" data-pole-id="gold-east" aria-pressed="false"></button>
+          <button class="pole-toggle" type="button" data-pole-id="jade-west" aria-pressed="false"></button>
+          <button class="pole-toggle" type="button" data-pole-id="violet-east" aria-pressed="false"></button>
+        </div>
+        <p class="field-progress" id="field-progress" aria-live="polite"></p>
+      </section>
       <div class="game-notes">
-        <p>Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the arrow keys. Walk into a colored ring to inspect an obelisk.</p>
+        <p>Move with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows. Click a pole, or press <kbd>1</kbd>–<kbd>4</kbd> then <kbd>Space</kbd>. Press <kbd>E</kbd> near a pole.</p>
         <p id="game-status" aria-live="polite">The court is quiet. Explore the sandstone paths.</p>
       </div>
     </section>

@@ -258,6 +258,76 @@ h1 span {
   font-size: 0.82rem;
 }
 
+.field-panel {
+  margin-top: 16px;
+  padding: 15px;
+  border: 1px solid #394239;
+  border-radius: 10px;
+  background: #171d19;
+}
+
+.field-panel-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.field-panel-heading h3 {
+  margin: 0;
+  color: #e8e9dc;
+  font-size: 0.9rem;
+}
+
+.field-panel-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.pole-controls {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pole-toggle {
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #454c40;
+  border-radius: 7px;
+  background: #25291f;
+  color: #d7d2c2;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.pole-toggle:hover {
+  border-color: #b8a574;
+}
+
+.pole-toggle.is-selected {
+  outline: 2px solid #f1d89a;
+  outline-offset: 1px;
+}
+
+.pole-toggle.is-on {
+  border-color: #81b98d;
+  background: #284337;
+  color: #dcf4d8;
+}
+
+.field-progress {
+  min-height: 1.3em;
+  margin: 10px 0 0;
+  color: var(--accent);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
 .game-notes {
   display: flex;
   justify-content: space-between;
@@ -326,6 +396,18 @@ button:focus-visible {
 
   .game-notes {
     display: block;
+  }
+
+  .field-panel-heading {
+    display: block;
+  }
+
+  .field-panel-heading p {
+    margin-top: 5px;
+  }
+
+  .pole-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .game-notes p + p {

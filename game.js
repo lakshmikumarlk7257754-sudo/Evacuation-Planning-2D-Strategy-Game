@@ -6,6 +6,23 @@
   const PLAYABLE_BOUNDS = { left: 66, right: 894, top: 66, bottom: 534 };
   const PLAYER_RADIUS = 12;
   const PLAYER_SPEED = 205;
+  // A configuration is exact: its listed poles are ON and every other pole is OFF.
+  const FIELD_CONFIGURATIONS = {
+    SOLAR: {
+      id: "SOLAR",
+      color: "#ffd166",
+      activePoleIds: ["ember-west", "violet-east"],
+      description: "Ember / West and Violet / East ON; Gold / East and Jade / West OFF."
+    },
+    LUNAR: {
+      id: "LUNAR",
+      color: "#8bd5e2",
+      activePoleIds: ["gold-east", "jade-west"],
+      description: "Gold / East and Jade / West ON; Ember / West and Violet / East OFF."
+    }
+  };
+  // Advance only when the exact expected configuration is reached, in this order.
+  const REQUIRED_FIELD_SEQUENCE = ["SOLAR", "LUNAR", "SOLAR", "LUNAR"];
   const LEVELS = {
     1: {
       title: "The First Resonance",
@@ -28,7 +45,9 @@
   const gameHeading = document.querySelector("#game-heading");
   const gameCaption = document.querySelector("#game-caption");
   const gameStatus = document.querySelector("#game-status");
+  const fieldProgress = document.querySelector("#field-progress");
   const levelButtons = Array.from(document.querySelectorAll(".level-card"));
+  const poleButtons = Array.from(document.querySelectorAll(".pole-toggle"));
   const startButton = document.querySelector("#start-button");
   const menuButton = document.querySelector("#menu-button");
 
@@ -36,6 +55,7 @@
     constructor({
       x,
       y,
+      id = "",
       label,
       color,
       shape,
@@ -44,11 +64,13 @@
     }) {
       this.x = x;
       this.y = y;
+      this.id = id;
       this.label = label;
       this.color = color;
       this.shape = shape;
       this.interactionRadius = interactionRadius;
       this.collisionRadius = collisionRadius;
+      this.active = false;
     }
 
     draw() {
@@ -105,19 +127,19 @@
 
   const obelisks = [
     new MapObject({
-      x: 190, y: 166, label: "EMBER / WEST", color: "#d66f3f",
+      id: "ember-west", x: 190, y: 166, label: "EMBER / WEST", color: "#d66f3f",
       shape: "obelisk", interactionRadius: 59, collisionRadius: 22
     }),
     new MapObject({
-      x: 770, y: 166, label: "GOLD / EAST", color: "#d2a13e",
+      id: "gold-east", x: 770, y: 166, label: "GOLD / EAST", color: "#d2a13e",
       shape: "obelisk", interactionRadius: 59, collisionRadius: 22
     }),
     new MapObject({
-      x: 190, y: 434, label: "JADE / WEST", color: "#398b78",
+      id: "jade-west", x: 190, y: 434, label: "JADE / WEST", color: "#398b78",
       shape: "obelisk", interactionRadius: 59, collisionRadius: 22
     }),
     new MapObject({
-      x: 770, y: 434, label: "VIOLET / EAST", color: "#8965a8",
+      id: "violet-east", x: 770, y: 434, label: "VIOLET / EAST", color: "#8965a8",
       shape: "obelisk", interactionRadius: 59, collisionRadius: 22
     })
   ];
@@ -160,7 +182,11 @@
     lastFrame: 0,
     player: { x: 94, y: 360, radius: PLAYER_RADIUS, directionX: 1, directionY: 0 },
     blocked: false,
-    nearbyObelisk: null
+    nearbyObelisk: null,
+    selectedPoleIndex: 0,
+    sequenceStep: 0,
+    sequenceComplete: false,
+    currentConfiguration: null
   };
 
   const movementKeys = {
@@ -193,9 +219,18 @@
     game.player.y = 360;
     game.blocked = false;
     game.nearbyObelisk = null;
+    game.selectedPoleIndex = 0;
+    game.sequenceStep = 0;
+    game.sequenceComplete = false;
+    game.currentConfiguration = null;
+    obelisks.forEach((obelisk) => {
+      obelisk.active = false;
+    });
     gameHeading.textContent = level.title;
     gameCaption.textContent = level.caption;
     gameStatus.textContent = "The court is quiet. Explore the sandstone paths.";
+    updatePoleControls();
+    showExpectedConfiguration();
     menuScreen.hidden = true;
     gameScreen.hidden = false;
     resizeCanvas();
@@ -236,7 +271,7 @@
     if (game.blocked) {
       message = "Stone walls and sandstone ruins block this path.";
     } else if (game.nearbyObelisk) {
-      message = `Within reach of ${game.nearbyObelisk.label}. Controls are dormant for now.`;
+      message = `Within reach of ${game.nearbyObelisk.label}. Press E or click the pole to toggle it.`;
     }
     if (gameStatus.textContent !== message) gameStatus.textContent = message;
   }
@@ -246,6 +281,112 @@
       return Math.hypot(game.player.x - obelisk.x, game.player.y - obelisk.y)
         <= obelisk.interactionRadius;
     }) || null;
+  }
+
+  function updatePoleControls() {
+    poleButtons.forEach((button) => {
+      const index = obelisks.findIndex((obelisk) => obelisk.id === button.dataset.poleId);
+      const pole = obelisks[index];
+      if (!pole) return;
+
+      button.textContent = `${index + 1}. ${pole.label} — ${pole.active ? "ON" : "OFF"}`;
+      button.setAttribute("aria-label", `Toggle ${pole.label}; currently ${pole.active ? "active" : "inactive"}`);
+      button.setAttribute("aria-pressed", String(pole.active));
+      button.classList.toggle("is-on", pole.active);
+      button.classList.toggle("is-selected", index === game.selectedPoleIndex);
+    });
+  }
+
+  function detectFieldConfiguration() {
+    return Object.values(FIELD_CONFIGURATIONS).find((configuration) => {
+      return obelisks.every((obelisk) => {
+        return obelisk.active === configuration.activePoleIds.includes(obelisk.id);
+      });
+    }) || null;
+  }
+
+  function showExpectedConfiguration() {
+    if (game.sequenceComplete) {
+      const activeName = game.currentConfiguration ? game.currentConfiguration.id : "TRANSITIONING";
+      fieldProgress.textContent = `Sequence complete! Free controls: ${activeName} field.`;
+      return;
+    }
+
+    const expectedId = REQUIRED_FIELD_SEQUENCE[game.sequenceStep];
+    const expected = FIELD_CONFIGURATIONS[expectedId];
+    fieldProgress.textContent =
+      `Step ${game.sequenceStep + 1}/${REQUIRED_FIELD_SEQUENCE.length} — Set ${expected.id}: ${expected.description}`;
+  }
+
+  function updateFieldPuzzle() {
+    game.currentConfiguration = detectFieldConfiguration();
+
+    if (game.sequenceComplete) {
+      showExpectedConfiguration();
+      return;
+    }
+
+    const expectedId = REQUIRED_FIELD_SEQUENCE[game.sequenceStep];
+    const expected = FIELD_CONFIGURATIONS[expectedId];
+    if (game.currentConfiguration && game.currentConfiguration.id === expectedId) {
+      game.sequenceStep += 1;
+      if (game.sequenceStep === REQUIRED_FIELD_SEQUENCE.length) {
+        game.sequenceComplete = true;
+        fieldProgress.textContent = "Sequence complete! The quadrupole field is stable. Free controls are enabled.";
+        return;
+      }
+
+      const next = FIELD_CONFIGURATIONS[REQUIRED_FIELD_SEQUENCE[game.sequenceStep]];
+      fieldProgress.textContent =
+        `Correct: ${expectedId} field aligned. Next, alternate to ${next.id}: ${next.description}`;
+      return;
+    }
+
+    if (game.currentConfiguration) {
+      fieldProgress.textContent =
+        `Incorrect order: ${game.currentConfiguration.id} is active; step ${game.sequenceStep + 1} requires ${expectedId}.`;
+      return;
+    }
+
+    showExpectedConfiguration();
+  }
+
+  function selectPole(index) {
+    if (index < 0 || index >= obelisks.length) return;
+    game.selectedPoleIndex = index;
+    updatePoleControls();
+    gameStatus.textContent =
+      `Selected ${obelisks[index].label} (${obelisks[index].active ? "ON" : "OFF"}). Press Space to switch it.`;
+    render();
+  }
+
+  function togglePole(index) {
+    const pole = obelisks[index];
+    if (!pole) return;
+
+    game.selectedPoleIndex = index;
+    pole.active = !pole.active;
+    updateNearbyObelisk();
+    updatePoleControls();
+    updateFieldPuzzle();
+    gameStatus.textContent = `${pole.label} switched ${pole.active ? "ON" : "OFF"}.`;
+    render();
+  }
+
+  function toggleNearbyPole() {
+    if (!game.nearbyObelisk) {
+      gameStatus.textContent = "Move within a colored obelisk ring before pressing E.";
+      return;
+    }
+    togglePole(obelisks.indexOf(game.nearbyObelisk));
+  }
+
+  function handleCanvasClick(event) {
+    const bounds = canvas.getBoundingClientRect();
+    const x = ((event.clientX - bounds.left) / bounds.width) * BASE_WIDTH;
+    const y = ((event.clientY - bounds.top) / bounds.height) * BASE_HEIGHT;
+    const index = obelisks.findIndex((obelisk) => Math.hypot(x - obelisk.x, y - obelisk.y) <= 43);
+    if (index !== -1) togglePole(index);
   }
 
   function movePlayer(deltaX, deltaY) {
@@ -445,23 +586,85 @@
 
   function drawInteractionZone(obelisk) {
     const nearby = game.nearbyObelisk === obelisk;
+    const selected = obelisks[game.selectedPoleIndex] === obelisk;
     context.save();
     context.beginPath();
     context.arc(obelisk.x, obelisk.y, obelisk.interactionRadius, 0, Math.PI * 2);
-    context.fillStyle = nearby ? `${obelisk.color}25` : `${obelisk.color}13`;
+    context.fillStyle = nearby || selected ? `${obelisk.color}25` : `${obelisk.color}13`;
     context.fill();
-    context.setLineDash([5, 6]);
-    context.strokeStyle = nearby ? obelisk.color : `${obelisk.color}99`;
-    context.lineWidth = nearby ? 2 : 1;
+    context.setLineDash(selected ? [] : [5, 6]);
+    context.strokeStyle = selected ? "#fff0c8" : nearby ? obelisk.color : `${obelisk.color}99`;
+    context.lineWidth = selected || nearby ? 2 : 1;
     context.stroke();
     context.setLineDash([]);
     context.restore();
   }
 
+  function drawQuadrupoleField() {
+    obelisks.forEach((pole) => {
+      quadrupoleNodes.forEach((node, nodeIndex) => {
+        const dx = node.x - pole.x;
+        const dy = node.y - pole.y;
+        const bend = (pole.y < 300 ? 1 : -1) * (nodeIndex === 0 ? 34 : -34);
+        const control1 = [pole.x + dx * 0.32, pole.y + dy * 0.22 + bend];
+        const control2 = [node.x - dx * 0.28, node.y - dy * 0.22 + bend];
+
+        context.save();
+        context.beginPath();
+        context.moveTo(pole.x, pole.y);
+        context.bezierCurveTo(
+          control1[0], control1[1],
+          control2[0], control2[1],
+          node.x, node.y
+        );
+        if (pole.active) {
+          const color = game.currentConfiguration
+            ? FIELD_CONFIGURATIONS[game.currentConfiguration.id].color
+            : pole.color;
+          context.strokeStyle = color;
+          context.shadowColor = color;
+          context.shadowBlur = 12;
+          context.globalAlpha = 0.5;
+          context.lineWidth = 8;
+          context.stroke();
+          context.shadowBlur = 0;
+          context.globalAlpha = 0.95;
+          context.setLineDash([7, 9]);
+          context.lineDashOffset = -game.elapsed * 16;
+          context.lineWidth = 2.5;
+          context.stroke();
+        } else {
+          context.strokeStyle = "rgba(91, 72, 52, 0.14)";
+          context.setLineDash([3, 10]);
+          context.lineWidth = 1;
+          context.stroke();
+        }
+        context.restore();
+      });
+    });
+
+    if (obelisks.some((pole) => pole.active)) {
+      const color = game.currentConfiguration
+        ? FIELD_CONFIGURATIONS[game.currentConfiguration.id].color
+        : obelisks.find((pole) => pole.active).color;
+      context.save();
+      context.beginPath();
+      context.moveTo(quadrupoleNodes[0].x, quadrupoleNodes[0].y);
+      context.bezierCurveTo(455, 315, 500, 365, quadrupoleNodes[1].x, quadrupoleNodes[1].y);
+      context.strokeStyle = color;
+      context.shadowColor = color;
+      context.shadowBlur = 10;
+      context.lineWidth = 4;
+      context.globalAlpha = 0.78;
+      context.stroke();
+      context.restore();
+    }
+  }
+
   function drawObelisk(obelisk) {
     context.save();
-    context.shadowColor = "rgba(70, 42, 28, 0.3)";
-    context.shadowBlur = 10;
+    context.shadowColor = obelisk.active ? obelisk.color : "rgba(70, 42, 28, 0.3)";
+    context.shadowBlur = obelisk.active ? 22 : 10;
     context.shadowOffsetY = 5;
     polygonPath([[-24, 21], [-17, 12], [17, 12], [24, 21], [0, 29]]);
     context.fillStyle = "#704831";
@@ -484,6 +687,14 @@
     context.strokeStyle = "rgba(255, 240, 205, 0.72)";
     context.lineWidth = 2;
     context.stroke();
+
+    roundedRectPath(-18, -54, 36, 14, 5);
+    context.fillStyle = obelisk.active ? obelisk.color : "rgba(83, 64, 49, 0.88)";
+    context.fill();
+    context.fillStyle = "#fff2d6";
+    context.font = "700 8px sans-serif";
+    context.textAlign = "center";
+    context.fillText(obelisk.active ? "ON" : "OFF", 0, -44);
     context.restore();
   }
 
@@ -621,6 +832,7 @@
     const level = LEVELS[game.selectedLevel];
     drawCourt();
     windingTube.draw();
+    drawQuadrupoleField();
     obstacles.forEach(drawObstacle);
     obelisks.forEach((obelisk) => obelisk.draw());
     quadrupoleNodes.forEach((node) => node.draw());
@@ -652,26 +864,55 @@
   levelButtons.forEach((button) => {
     button.addEventListener("click", () => chooseLevel(Number(button.dataset.level)));
   });
+  poleButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const index = obelisks.findIndex((obelisk) => obelisk.id === button.dataset.poleId);
+      togglePole(index);
+    });
+  });
   startButton.addEventListener("click", startGame);
   menuButton.addEventListener("click", showMenu);
+  canvas.addEventListener("click", handleCanvasClick);
 
   document.addEventListener("keydown", (event) => {
-    const direction = movementKeys[event.key.toLowerCase()];
-    if (!direction || game.screen !== "game") return;
-    event.preventDefault();
-    const horizontal = direction === "left" ? -1 : direction === "right" ? 1 : 0;
-    const vertical = direction === "up" ? -1 : direction === "down" ? 1 : 0;
-    const magnitude = Math.hypot(horizontal, vertical);
-    game.player.directionX = horizontal / magnitude;
-    game.player.directionY = vertical / magnitude;
-    const step = PLAYER_SPEED / 30;
-    movePlayer(
-      game.player.directionX * step,
-      game.player.directionY * step
-    );
-    updateNearbyObelisk();
-    update(0);
-    render();
+    if (game.screen !== "game") return;
+
+    const key = event.key.toLowerCase();
+    const direction = movementKeys[key];
+    if (direction) {
+      const horizontal = direction === "left" ? -1 : direction === "right" ? 1 : 0;
+      const vertical = direction === "up" ? -1 : direction === "down" ? 1 : 0;
+      const magnitude = Math.hypot(horizontal, vertical);
+      game.player.directionX = horizontal / magnitude;
+      game.player.directionY = vertical / magnitude;
+      const step = PLAYER_SPEED / 30;
+      event.preventDefault();
+      movePlayer(
+        game.player.directionX * step,
+        game.player.directionY * step
+      );
+      updateNearbyObelisk();
+      update(0);
+      render();
+      return;
+    }
+
+    if (/^[1-4]$/.test(key)) {
+      event.preventDefault();
+      selectPole(Number(key) - 1);
+      return;
+    }
+
+    if (event.code === "Space" || key === "enter") {
+      event.preventDefault();
+      togglePole(game.selectedPoleIndex);
+      return;
+    }
+
+    if (key === "e") {
+      event.preventDefault();
+      toggleNearbyPole();
+    }
   });
 
   window.addEventListener("resize", resizeCanvas);
