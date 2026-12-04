@@ -283,6 +283,44 @@ h1 span {
   margin-top: 4px;
 }
 
+.wind-panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 14px;
+  padding: 11px 15px;
+  border: 1px solid #6b5740;
+  border-radius: 8px;
+  background: linear-gradient(110deg, #33281e, #24231d);
+}
+
+.wind-panel .eyebrow {
+  font-size: 0.62rem;
+}
+
+.wind-panel h3 {
+  margin: 3px 0 0;
+  color: #f0dfc0;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+}
+
+.wind-panel #wind-direction {
+  margin: 3px 0 0;
+  color: #e6bd77;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.wind-panel #wind-feedback {
+  max-width: 470px;
+  margin: 0;
+  color: #c8b99f;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
 .victory-panel {
   display: flex;
   align-items: center;
@@ -456,6 +494,14 @@ button:focus-visible {
 
   .victory-panel {
     display: block;
+  }
+
+  .wind-panel {
+    display: block;
+  }
+
+  .wind-panel #wind-feedback {
+    margin-top: 6px;
   }
 
   .next-level-button {

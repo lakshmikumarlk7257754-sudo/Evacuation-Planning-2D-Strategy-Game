@@ -23,6 +23,20 @@
   };
   // Advance only when the exact expected configuration is reached, in this order.
   const REQUIRED_FIELD_SEQUENCE = ["SOLAR", "LUNAR", "SOLAR", "LUNAR"];
+  const LEVEL_ONE_TUBE_POINTS = [
+    [126, 300], [245, 300], [245, 252], [325, 252],
+    [325, 390], [380, 390], [380, 300], [450, 300],
+    [480, 268], [520, 268], [520, 300], [600, 300],
+    [635, 250], [635, 300], [842, 300]
+  ];
+  const LEVEL_TWO_TUBE_POINTS = [
+    [126, 300], [220, 300], [220, 220], [280, 220],
+    [280, 310], [330, 310], [330, 210], [370, 210],
+    [370, 280], [450, 280], [480, 245], [510, 245],
+    [510, 290], [585, 290], [585, 345], [620, 345],
+    [620, 270], [680, 270], [680, 330], [745, 330],
+    [745, 260], [800, 260], [800, 300], [842, 300]
+  ];
   const LEVELS = {
     1: {
       title: "The First Resonance",
@@ -40,10 +54,10 @@
       caption: "Level 2 · The Sunken Spire",
       accent: "#6d9e91",
       subtitle: "A shifting chamber beneath the old city.",
-      objective: "Explore the sunken spire and complete its quadrupole field sequence.",
-      instructions: "Use the pole controls to alternate exact SOLAR and LUNAR patterns, then steer the ion with the active field.",
+      objective: "Alternate SOLAR → LUNAR → SOLAR → LUNAR, then steer the ion through the advanced tube and into the target.",
+      instructions: "Watch the live wind direction. SOLAR moves toward the target and LUNAR reverses; crosswinds can slow or push the ion toward the tube walls.",
       simplifiedCourt: false,
-      desertWind: false,
+      desertWind: true,
       unstableFloor: false
     }
   };
@@ -56,6 +70,9 @@
   const gameCaption = document.querySelector("#game-caption");
   const gameStatus = document.querySelector("#game-status");
   const fieldProgress = document.querySelector("#field-progress");
+  const windPanel = document.querySelector("#wind-panel");
+  const windDirection = document.querySelector("#wind-direction");
+  const windFeedback = document.querySelector("#wind-feedback");
   const levelObjective = document.querySelector("#level-objective");
   const levelInstructions = document.querySelector("#level-instructions");
   const levelVictory = document.querySelector("#level-victory");
@@ -107,10 +124,14 @@
 
   class WindingTube {
     constructor(points, color, channelRadius = 13) {
-      this.points = points;
       this.color = color;
       this.label = "WINDING TUBE";
       this.channelRadius = channelRadius;
+      this.setPoints(points);
+    }
+
+    setPoints(points) {
+      this.points = points;
       this.segmentLengths = [];
       this.totalLength = 0;
       for (let index = 0; index < points.length - 1; index += 1) {
@@ -208,6 +229,113 @@
     }
   }
 
+  class DesertWind {
+    constructor() {
+      this.patterns = [
+        { name: "EAST GUST", directionX: 1, directionY: 0, strength: 70, duration: 5 },
+        { name: "SOUTHWEST CROSSWIND", directionX: -0.8, directionY: 0.6, strength: 86, duration: 4 },
+        { name: "NORTHWEST CROSSWIND", directionX: -0.8, directionY: -0.6, strength: 78, duration: 5 }
+      ];
+      this.particles = Array.from({ length: 44 }, (_, index) => ({
+        x: (index * 239) % BASE_WIDTH,
+        y: (index * 137) % BASE_HEIGHT,
+        length: 5 + (index % 4) * 2
+      }));
+      this.reset();
+    }
+
+    reset() {
+      this.elapsed = 0;
+      this.enabled = false;
+      this.directionX = 0;
+      this.directionY = 0;
+      this.strength = 0;
+      this.name = "CALM";
+      this.currentPattern = null;
+      this.particles.forEach((particle, index) => {
+        particle.x = (index * 239) % BASE_WIDTH;
+        particle.y = (index * 137) % BASE_HEIGHT;
+      });
+    }
+
+    update(deltaSeconds, enabled) {
+      this.enabled = enabled;
+      if (!enabled) {
+        this.directionX = 0;
+        this.directionY = 0;
+        this.strength = 0;
+        this.name = "CALM";
+        this.currentPattern = null;
+        return;
+      }
+
+      this.elapsed += deltaSeconds;
+      const cycleLength = this.patterns.reduce((sum, pattern) => sum + pattern.duration, 0);
+      let phaseTime = this.elapsed % cycleLength;
+      let patternIndex = 0;
+      while (phaseTime >= this.patterns[patternIndex].duration) {
+        phaseTime -= this.patterns[patternIndex].duration;
+        patternIndex = (patternIndex + 1) % this.patterns.length;
+      }
+
+      const current = this.patterns[patternIndex];
+      const next = this.patterns[(patternIndex + 1) % this.patterns.length];
+      const transitionDuration = 1.2;
+      const transition = Math.max(
+        0,
+        Math.min(1, (phaseTime - (current.duration - transitionDuration)) / transitionDuration)
+      );
+      const blend = transition * transition * (3 - 2 * transition);
+      const blendedX = current.directionX + (next.directionX - current.directionX) * blend;
+      const blendedY = current.directionY + (next.directionY - current.directionY) * blend;
+      const magnitude = Math.hypot(blendedX, blendedY) || 1;
+      this.directionX = blendedX / magnitude;
+      this.directionY = blendedY / magnitude;
+      this.strength = current.strength + (next.strength - current.strength) * blend;
+      this.name = blend > 0.12 ? `${current.name} SHIFTING` : current.name;
+      this.currentPattern = current.name;
+
+      this.particles.forEach((particle) => {
+        const drift = this.strength * 0.72 * deltaSeconds;
+        particle.x = (particle.x + this.directionX * drift + BASE_WIDTH) % BASE_WIDTH;
+        particle.y = (particle.y + this.directionY * drift + BASE_HEIGHT) % BASE_HEIGHT;
+      });
+    }
+
+    getState() {
+      return {
+        enabled: this.enabled,
+        directionX: this.directionX,
+        directionY: this.directionY,
+        strength: this.strength
+      };
+    }
+
+    getDirectionLabel() {
+      if (Math.abs(this.directionY) < 0.35) return this.directionX >= 0 ? "EAST" : "WEST";
+      if (Math.abs(this.directionX) < 0.35) return this.directionY >= 0 ? "SOUTH" : "NORTH";
+      return `${this.directionY < 0 ? "NORTH" : "SOUTH"}${this.directionX < 0 ? "WEST" : "EAST"}`;
+    }
+
+    draw() {
+      if (!this.enabled) return;
+      context.save();
+      context.lineCap = "round";
+      context.strokeStyle = "rgba(255, 237, 199, 0.34)";
+      context.lineWidth = 1.4;
+      this.particles.forEach((particle) => {
+        context.beginPath();
+        context.moveTo(particle.x, particle.y);
+        context.lineTo(
+          particle.x - this.directionX * particle.length,
+          particle.y - this.directionY * particle.length
+        );
+        context.stroke();
+      });
+      context.restore();
+    }
+  }
+
   class DriftingIon {
     constructor(startX, startY) {
       this.radius = 6;
@@ -223,6 +351,11 @@
       this.y = this.startY;
       this.pathDistance = 0;
       this.speed = 0;
+      this.lateralOffset = 0;
+      this.lateralVelocity = 0;
+      this.windAlongSpeed = 0;
+      this.windCrossSpeed = 0;
+      this.windBoundaryPressure = false;
       this.directionX = 1;
       this.directionY = 0;
       this.elapsed = 0;
@@ -235,16 +368,25 @@
       this.particles.length = 0;
     }
 
-    update(deltaSeconds, configuration, powered) {
+    update(deltaSeconds, configuration, powered, windState) {
       const delta = Math.min(deltaSeconds, 0.05);
       this.elapsed += delta;
       if (this.targetReached) return;
 
       if (powered) {
         // Signed speed follows the tube centerline: SOLAR advances, LUNAR reverses.
-        const desiredSpeed = configuration
+        const center = windingTube.positionAtDistance(this.pathDistance);
+        const windScale = windState.enabled ? 0.88 : 0;
+        this.windAlongSpeed =
+          (windState.directionX * center.directionX + windState.directionY * center.directionY)
+          * windState.strength * windScale;
+        this.windCrossSpeed =
+          (-windState.directionX * center.directionY + windState.directionY * center.directionX)
+          * windState.strength * windScale;
+        const fieldSpeed = configuration
           ? configuration.id === "SOLAR" ? 108 : -76
           : 0;
+        const desiredSpeed = fieldSpeed + this.windAlongSpeed;
         const response = 1 - Math.exp(-4.5 * delta);
         this.speed += (desiredSpeed - this.speed) * response;
         const nextDistance = Math.max(
@@ -252,16 +394,28 @@
           Math.min(windingTube.totalLength, this.pathDistance + this.speed * delta)
         );
         const nextPosition = windingTube.positionAtDistance(nextDistance);
-        const collision = getIonCollision(nextPosition.x, nextPosition.y, this.radius);
+        const lateralAcceleration =
+          this.windCrossSpeed * 0.22 - this.lateralOffset * 1.6 - this.lateralVelocity * 3.1;
+        this.lateralVelocity += lateralAcceleration * delta;
+        const maximumOffset = windingTube.channelRadius - this.radius - 1.5;
+        const proposedOffset = this.lateralOffset + this.lateralVelocity * delta;
+        const nextOffset = Math.max(-maximumOffset, Math.min(maximumOffset, proposedOffset));
+        this.windBoundaryPressure = nextOffset !== proposedOffset;
+        if (this.windBoundaryPressure) this.lateralVelocity *= 0.2;
+        const candidateX = nextPosition.x - nextPosition.directionY * nextOffset;
+        const candidateY = nextPosition.y + nextPosition.directionX * nextOffset;
+        const collision = getIonCollision(candidateX, candidateY, this.radius);
 
         if (collision) {
           this.lastCollision = collision;
           this.speed *= -0.2;
+          this.lateralVelocity *= -0.25;
         } else {
           this.lastCollision = null;
           this.pathDistance = nextDistance;
-          this.x = nextPosition.x;
-          this.y = nextPosition.y;
+          this.lateralOffset = nextOffset;
+          this.x = candidateX;
+          this.y = candidateY;
           this.directionX = nextPosition.directionX * (this.speed < 0 ? -1 : 1);
           this.directionY = nextPosition.directionY * (this.speed < 0 ? -1 : 1);
 
@@ -272,6 +426,11 @@
         }
       } else {
         this.speed = 0;
+        this.lateralOffset = 0;
+        this.lateralVelocity = 0;
+        this.windAlongSpeed = 0;
+        this.windCrossSpeed = 0;
+        this.windBoundaryPressure = false;
         const hoverDistance = Math.max(0, Math.sin(this.elapsed * 2.7) * 1.4);
         const hoverPosition = windingTube.positionAtDistance(hoverDistance);
         this.x = hoverPosition.x;
@@ -395,17 +554,13 @@
     x: 126, y: 300, label: "ION START", color: "#347f9b", shape: "ion"
   });
 
-  const windingTube = new WindingTube([
-    [126, 300], [245, 300], [245, 252], [325, 252],
-    [325, 390], [380, 390], [380, 300], [450, 300],
-    [480, 268], [520, 268], [520, 300], [600, 300],
-    [635, 250], [635, 300], [842, 300]
-  ], "#d18b53");
+  const windingTube = new WindingTube(LEVEL_ONE_TUBE_POINTS, "#d18b53");
 
   const targetZone = new MapObject({
     x: 842, y: 300, label: "TARGET", color: "#538e62", shape: "target"
   });
   const ion = new DriftingIon(ionStart.x, ionStart.y);
+  const wind = new DesertWind();
 
   const obstacles = [
     { x: 326, y: 112, width: 122, height: 48, label: "RUIN 01" },
@@ -471,7 +626,10 @@
     obelisks.forEach((obelisk) => {
       obelisk.active = false;
     });
+    windingTube.setPoints(level.simplifiedCourt ? LEVEL_ONE_TUBE_POINTS : LEVEL_TWO_TUBE_POINTS);
     ion.reset();
+    wind.reset();
+    wind.update(0, level.desertWind);
     gameHeading.textContent = level.title;
     gameCaption.textContent = level.caption;
     levelObjective.textContent = level.objective;
@@ -479,8 +637,10 @@
     levelVictory.hidden = true;
     nextLevelButton.hidden = true;
     gameStatus.textContent = "Complete the field sequence to awaken the ion.";
+    windPanel.hidden = !level.desertWind;
     updatePoleControls();
     showExpectedConfiguration();
+    updateWindPanel();
     menuScreen.hidden = true;
     gameScreen.hidden = false;
     resizeCanvas();
@@ -533,10 +693,46 @@
   function update(deltaSeconds) {
     if (game.screen !== "game") return;
     game.elapsed += deltaSeconds;
-    ion.update(deltaSeconds, game.currentConfiguration, game.sequenceComplete);
+    const level = LEVELS[game.selectedLevel];
+    wind.update(deltaSeconds, level.desertWind);
+    ion.update(deltaSeconds, game.currentConfiguration, game.sequenceComplete, wind.getState());
     updateNearbyObelisk();
-
+    updateWindPanel();
     refreshGameStatus();
+  }
+
+  function updateWindPanel() {
+    const enabled = LEVELS[game.selectedLevel].desertWind;
+    windPanel.hidden = !enabled;
+    if (!enabled) {
+      windDirection.textContent = "CALM · 0 strength";
+      windFeedback.textContent = "Wind is disabled for this level.";
+      return;
+    }
+
+    const directionText = `${wind.getDirectionLabel()} · ${Math.round(wind.strength)} strength`;
+    if (windDirection.textContent !== directionText) windDirection.textContent = directionText;
+
+    let feedback = "Gusts shift continuously. Complete the pole sequence to release the ion.";
+    if (ion.targetReached) {
+      feedback = "The ion is focused in the target; wind no longer affects it.";
+    } else if (ion.windBoundaryPressure) {
+      feedback = "Crosswind is pressing the ion toward the tube wall. Change the field to counter it.";
+    } else if (game.sequenceComplete && game.currentConfiguration) {
+      const direction = ion.windAlongSpeed > 8
+        ? "toward the target"
+        : ion.windAlongSpeed < -8
+          ? "toward the start"
+          : "sideways";
+      const fieldDirection = game.currentConfiguration.id === "SOLAR" ? 1 : -1;
+      const resistsField = Math.abs(ion.windAlongSpeed) > 8
+        && Math.sign(ion.windAlongSpeed) !== fieldDirection;
+      feedback = `${wind.name} pushes ${direction} and ${resistsField ? "opposes" : "reinforces"} the ${game.currentConfiguration.id} field.`;
+    } else if (game.sequenceComplete && Math.abs(ion.windAlongSpeed) > 8) {
+      feedback = `${wind.name} is pushing the ion ${ion.windAlongSpeed > 0 ? "toward the target" : "toward the start"}; restore an exact pole pattern to steer it.`;
+    }
+
+    if (windFeedback.textContent !== feedback) windFeedback.textContent = feedback;
   }
 
   function refreshGameStatus() {
@@ -558,6 +754,10 @@
       message = "Stone walls and sandstone ruins block this path.";
     } else if (game.nearbyObelisk) {
       message = `Within reach of ${game.nearbyObelisk.label}. Press E or click the pole to toggle it.`;
+    } else if (game.selectedLevel === 2 && game.sequenceComplete && ion.windBoundaryPressure) {
+      message = "A crosswind is pushing the ion toward the tube wall. Adjust the poles to stabilize its path.";
+    } else if (game.selectedLevel === 2 && game.sequenceComplete && Math.abs(ion.windAlongSpeed) > 12) {
+      message = `Wind is pushing the ion ${ion.windAlongSpeed > 0 ? "toward the target" : "toward the start"}; adjust the field to counter it.`;
     } else if (!game.sequenceComplete) {
       message = "Complete the SOLAR / LUNAR sequence to awaken the ion.";
     } else if (!game.currentConfiguration) {
@@ -1162,6 +1362,7 @@
 
     const level = LEVELS[game.selectedLevel];
     drawCourt(level);
+    wind.draw();
     windingTube.draw();
     drawQuadrupoleField();
     activeObstacles().forEach(drawObstacle);
