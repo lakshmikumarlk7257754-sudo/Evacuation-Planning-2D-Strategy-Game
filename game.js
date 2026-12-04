@@ -90,10 +90,77 @@
   }
 
   class WindingTube {
-    constructor(points, color) {
+    constructor(points, color, channelRadius = 13) {
       this.points = points;
       this.color = color;
       this.label = "WINDING TUBE";
+      this.channelRadius = channelRadius;
+      this.segmentLengths = [];
+      this.totalLength = 0;
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const [x1, y1] = points[index];
+        const [x2, y2] = points[index + 1];
+        const length = Math.hypot(x2 - x1, y2 - y1);
+        this.segmentLengths.push(length);
+        this.totalLength += length;
+      }
+    }
+
+    positionAtDistance(distance) {
+      let remaining = Math.max(0, Math.min(distance, this.totalLength));
+      for (let index = 0; index < this.segmentLengths.length; index += 1) {
+        const length = this.segmentLengths[index];
+        if (remaining <= length || index === this.segmentLengths.length - 1) {
+          const start = this.points[index];
+          const end = this.points[index + 1];
+          const progress = length ? remaining / length : 0;
+          const dx = end[0] - start[0];
+          const dy = end[1] - start[1];
+          return {
+            x: start[0] + dx * progress,
+            y: start[1] + dy * progress,
+            directionX: length ? dx / length : 1,
+            directionY: length ? dy / length : 0
+          };
+        }
+        remaining -= length;
+      }
+      const last = this.points[this.points.length - 1];
+      return { x: last[0], y: last[1], directionX: 1, directionY: 0 };
+    }
+
+    closestPoint(x, y) {
+      let best = { x: this.points[0][0], y: this.points[0][1], distance: Infinity };
+      let distanceBeforeSegment = 0;
+
+      this.segmentLengths.forEach((length, index) => {
+        const start = this.points[index];
+        const end = this.points[index + 1];
+        const dx = end[0] - start[0];
+        const dy = end[1] - start[1];
+        const progress = length
+          ? Math.max(0, Math.min(1, ((x - start[0]) * dx + (y - start[1]) * dy) / (length * length)))
+          : 0;
+        const closestX = start[0] + dx * progress;
+        const closestY = start[1] + dy * progress;
+        const separation = Math.hypot(x - closestX, y - closestY);
+        if (separation < best.distance) {
+          best = {
+            x: closestX,
+            y: closestY,
+            distance: separation,
+            distanceAlongPath: distanceBeforeSegment + length * progress
+          };
+        }
+        distanceBeforeSegment += length;
+      });
+
+      return best;
+    }
+
+    containsCircle(x, y, radius) {
+      const availableRadius = this.channelRadius - radius;
+      return availableRadius >= 0 && this.closestPoint(x, y).distance <= availableRadius;
     }
 
     draw() {
@@ -102,11 +169,11 @@
       context.lineJoin = "round";
       tracePoints(this.points);
       context.strokeStyle = "rgba(91, 54, 35, 0.62)";
-      context.lineWidth = 25;
+      context.lineWidth = 38;
       context.stroke();
       tracePoints(this.points);
       context.strokeStyle = this.color;
-      context.lineWidth = 15;
+      context.lineWidth = 27;
       context.stroke();
       tracePoints(this.points);
       context.setLineDash([3, 10]);
@@ -121,6 +188,159 @@
       context.font = "700 10px sans-serif";
       context.textAlign = "center";
       context.fillText(this.label, 480, 226);
+      context.restore();
+    }
+  }
+
+  class DriftingIon {
+    constructor(startX, startY) {
+      this.radius = 6;
+      this.startX = startX;
+      this.startY = startY;
+      this.trail = [];
+      this.particles = [];
+      this.reset();
+    }
+
+    reset() {
+      this.x = this.startX;
+      this.y = this.startY;
+      this.pathDistance = 0;
+      this.speed = 0;
+      this.directionX = 1;
+      this.directionY = 0;
+      this.elapsed = 0;
+      this.trailTimer = 0;
+      this.particleTimer = 0;
+      this.particleCount = 0;
+      this.targetReached = false;
+      this.lastCollision = null;
+      this.trail.length = 0;
+      this.particles.length = 0;
+    }
+
+    update(deltaSeconds, configuration, powered) {
+      const delta = Math.min(deltaSeconds, 0.05);
+      this.elapsed += delta;
+      if (this.targetReached) return;
+
+      if (powered) {
+        // Signed speed follows the tube centerline: SOLAR advances, LUNAR reverses.
+        const desiredSpeed = configuration
+          ? configuration.id === "SOLAR" ? 108 : -76
+          : 0;
+        const response = 1 - Math.exp(-4.5 * delta);
+        this.speed += (desiredSpeed - this.speed) * response;
+        const nextDistance = Math.max(
+          0,
+          Math.min(windingTube.totalLength, this.pathDistance + this.speed * delta)
+        );
+        const nextPosition = windingTube.positionAtDistance(nextDistance);
+        const collision = getIonCollision(nextPosition.x, nextPosition.y, this.radius);
+
+        if (collision) {
+          this.lastCollision = collision;
+          this.speed *= -0.2;
+        } else {
+          this.lastCollision = null;
+          this.pathDistance = nextDistance;
+          this.x = nextPosition.x;
+          this.y = nextPosition.y;
+          this.directionX = nextPosition.directionX * (this.speed < 0 ? -1 : 1);
+          this.directionY = nextPosition.directionY * (this.speed < 0 ? -1 : 1);
+
+          if (Math.hypot(this.x - targetZone.x, this.y - targetZone.y) <= 25 - this.radius) {
+            this.targetReached = true;
+            this.speed = 0;
+          }
+        }
+      } else {
+        this.speed = 0;
+        const hoverDistance = Math.max(0, Math.sin(this.elapsed * 2.7) * 1.4);
+        const hoverPosition = windingTube.positionAtDistance(hoverDistance);
+        this.x = hoverPosition.x;
+        this.y = hoverPosition.y;
+      }
+
+      this.updateEffects(delta);
+    }
+
+    updateEffects(delta) {
+      this.trailTimer += delta;
+      if (this.trailTimer >= 0.035 && Math.abs(this.speed) > 4) {
+        this.trailTimer = 0;
+        this.trail.push({ x: this.x, y: this.y, life: 0.4, maxLife: 0.4 });
+        if (this.trail.length > 18) this.trail.shift();
+      }
+
+      this.particleTimer += delta;
+      if (this.particleTimer >= 0.09) {
+        this.particleTimer = 0;
+        const angle = this.particleCount * 2.399963;
+        const velocity = 8 + (this.particleCount % 3) * 3;
+        this.particles.push({
+          x: this.x,
+          y: this.y,
+          velocityX: Math.cos(angle) * velocity,
+          velocityY: Math.sin(angle) * velocity,
+          life: 0.38,
+          maxLife: 0.38,
+          size: 1.5 + (this.particleCount % 2)
+        });
+        this.particleCount += 1;
+      }
+
+      this.trail.forEach((point) => {
+        point.life -= delta;
+      });
+      this.trail = this.trail.filter((point) => point.life > 0);
+
+      this.particles.forEach((particle) => {
+        particle.x += particle.velocityX * delta;
+        particle.y += particle.velocityY * delta;
+        particle.velocityX *= 0.97;
+        particle.velocityY *= 0.97;
+        particle.life -= delta;
+      });
+      this.particles = this.particles.filter((particle) => particle.life > 0);
+    }
+
+    draw(color) {
+      this.trail.forEach((point) => {
+        context.save();
+        context.globalAlpha = point.life / point.maxLife * 0.42;
+        context.fillStyle = color;
+        context.beginPath();
+        context.arc(point.x, point.y, 3.5, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      });
+
+      this.particles.forEach((particle) => {
+        context.save();
+        context.globalAlpha = particle.life / particle.maxLife;
+        context.fillStyle = color;
+        context.beginPath();
+        context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      });
+
+      context.save();
+      context.shadowColor = color;
+      context.shadowBlur = 18;
+      context.beginPath();
+      context.arc(this.x, this.y, this.radius + 2, 0, Math.PI * 2);
+      context.fillStyle = "rgba(255, 246, 214, 0.96)";
+      context.fill();
+      context.shadowBlur = 0;
+      context.strokeStyle = color;
+      context.lineWidth = 3;
+      context.stroke();
+      context.beginPath();
+      context.arc(this.x, this.y, 2.5, 0, Math.PI * 2);
+      context.fillStyle = "#fff";
+      context.fill();
       context.restore();
     }
   }
@@ -146,10 +366,12 @@
 
   const quadrupoleNodes = [
     new MapObject({
-      x: 410, y: 350, label: "NODE A", color: "#4279b2", shape: "node-hex"
+      x: 410, y: 350, label: "NODE A", color: "#4279b2", shape: "node-hex",
+      collisionRadius: 18
     }),
     new MapObject({
-      x: 550, y: 330, label: "NODE B", color: "#b35d8b", shape: "node-ring"
+      x: 550, y: 330, label: "NODE B", color: "#b35d8b", shape: "node-ring",
+      collisionRadius: 18
     })
   ];
 
@@ -158,15 +380,16 @@
   });
 
   const windingTube = new WindingTube([
-    [142, 300], [245, 300], [245, 252], [325, 252],
-    [325, 350], [410, 350], [410, 268], [480, 268],
-    [480, 330], [550, 330], [550, 250], [635, 250],
-    [635, 300], [818, 300]
+    [126, 300], [245, 300], [245, 252], [325, 252],
+    [325, 390], [380, 390], [380, 300], [450, 300],
+    [480, 268], [520, 268], [520, 300], [600, 300],
+    [635, 250], [635, 300], [842, 300]
   ], "#d18b53");
 
   const targetZone = new MapObject({
     x: 842, y: 300, label: "TARGET", color: "#538e62", shape: "target"
   });
+  const ion = new DriftingIon(ionStart.x, ionStart.y);
 
   const obstacles = [
     { x: 326, y: 112, width: 122, height: 48, label: "RUIN 01" },
@@ -186,7 +409,8 @@
     selectedPoleIndex: 0,
     sequenceStep: 0,
     sequenceComplete: false,
-    currentConfiguration: null
+    currentConfiguration: null,
+    statusOverride: null
   };
 
   const movementKeys = {
@@ -223,12 +447,14 @@
     game.sequenceStep = 0;
     game.sequenceComplete = false;
     game.currentConfiguration = null;
+    game.statusOverride = null;
     obelisks.forEach((obelisk) => {
       obelisk.active = false;
     });
+    ion.reset();
     gameHeading.textContent = level.title;
     gameCaption.textContent = level.caption;
-    gameStatus.textContent = "The court is quiet. Explore the sandstone paths.";
+    gameStatus.textContent = "Complete the field sequence to awaken the ion.";
     updatePoleControls();
     showExpectedConfiguration();
     menuScreen.hidden = true;
@@ -265,14 +491,35 @@
   function update(deltaSeconds) {
     if (game.screen !== "game") return;
     game.elapsed += deltaSeconds;
+    ion.update(deltaSeconds, game.currentConfiguration, game.sequenceComplete);
     updateNearbyObelisk();
 
+    refreshGameStatus();
+  }
+
+  function refreshGameStatus() {
     let message = "Use WASD or the arrow keys to explore the court.";
-    if (game.blocked) {
+    if (ion.targetReached) {
+      message = "Success! The ion has been focused into the target zone.";
+      fieldProgress.textContent = "SUCCESS: ION FOCUSED IN THE TARGET ZONE.";
+    } else if (ion.lastCollision) {
+      message = `The ion struck ${ion.lastCollision}; the tube field is redirecting it.`;
+    } else if (game.statusOverride) {
+      message = game.statusOverride;
+    } else if (game.blocked) {
       message = "Stone walls and sandstone ruins block this path.";
     } else if (game.nearbyObelisk) {
       message = `Within reach of ${game.nearbyObelisk.label}. Press E or click the pole to toggle it.`;
+    } else if (!game.sequenceComplete) {
+      message = "Complete the SOLAR / LUNAR sequence to awaken the ion.";
+    } else if (!game.currentConfiguration) {
+      message = "The field is unbalanced; restore an exact SOLAR or LUNAR pattern.";
+    } else if (game.currentConfiguration.id === "SOLAR") {
+      message = "SOLAR drives the ion forward through the tube toward the target.";
+    } else {
+      message = "LUNAR reverses the ion along the tube toward its starting point.";
     }
+
     if (gameStatus.textContent !== message) gameStatus.textContent = message;
   }
 
@@ -354,9 +601,10 @@
   function selectPole(index) {
     if (index < 0 || index >= obelisks.length) return;
     game.selectedPoleIndex = index;
-    updatePoleControls();
-    gameStatus.textContent =
+    game.statusOverride =
       `Selected ${obelisks[index].label} (${obelisks[index].active ? "ON" : "OFF"}). Press Space to switch it.`;
+    updatePoleControls();
+    refreshGameStatus();
     render();
   }
 
@@ -366,16 +614,18 @@
 
     game.selectedPoleIndex = index;
     pole.active = !pole.active;
+    game.statusOverride = null;
     updateNearbyObelisk();
     updatePoleControls();
     updateFieldPuzzle();
-    gameStatus.textContent = `${pole.label} switched ${pole.active ? "ON" : "OFF"}.`;
+    refreshGameStatus();
     render();
   }
 
   function toggleNearbyPole() {
     if (!game.nearbyObelisk) {
-      gameStatus.textContent = "Move within a colored obelisk ring before pressing E.";
+      game.statusOverride = "Move within a colored obelisk ring before pressing E.";
+      refreshGameStatus();
       return;
     }
     togglePole(obelisks.indexOf(game.nearbyObelisk));
@@ -407,8 +657,7 @@
     }
   }
 
-  function collidesAt(x, y) {
-    const radius = game.player.radius;
+  function collidesAt(x, y, radius = game.player.radius) {
     if (
       x - radius < PLAYABLE_BOUNDS.left ||
       x + radius > PLAYABLE_BOUNDS.right ||
@@ -426,6 +675,32 @@
       return Math.hypot(x - obelisk.x, y - obelisk.y)
         < radius + obelisk.collisionRadius;
     });
+  }
+
+  function getIonCollision(x, y, radius) {
+    if (
+      x - radius < PLAYABLE_BOUNDS.left ||
+      x + radius > PLAYABLE_BOUNDS.right ||
+      y - radius < PLAYABLE_BOUNDS.top ||
+      y + radius > PLAYABLE_BOUNDS.bottom
+    ) {
+      return "the outer court wall";
+    }
+
+    const obstacle = obstacles.find((item) => circleIntersectsRect(x, y, radius, item));
+    if (obstacle) return obstacle.label;
+
+    const obelisk = obelisks.find((item) => {
+      return Math.hypot(x - item.x, y - item.y) < radius + item.collisionRadius;
+    });
+    if (obelisk) return obelisk.label;
+
+    const node = quadrupoleNodes.find((item) => {
+      return Math.hypot(x - item.x, y - item.y) < radius + item.collisionRadius;
+    });
+    if (node) return node.label;
+    if (!windingTube.containsCircle(x, y, radius)) return "the winding-tube boundary";
+    return null;
   }
 
   function circleIntersectsRect(x, y, radius, rectangle) {
@@ -838,6 +1113,10 @@
     quadrupoleNodes.forEach((node) => node.draw());
     ionStart.draw();
     targetZone.draw();
+    const ionColor = game.currentConfiguration
+      ? FIELD_CONFIGURATIONS[game.currentConfiguration.id].color
+      : "#63b9c9";
+    ion.draw(ionColor);
     drawPlayer();
 
     context.save();
@@ -887,6 +1166,7 @@
       game.player.directionY = vertical / magnitude;
       const step = PLAYER_SPEED / 30;
       event.preventDefault();
+      game.statusOverride = null;
       movePlayer(
         game.player.directionX * step,
         game.player.directionY * step
